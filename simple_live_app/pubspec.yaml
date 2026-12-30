@@ -57,7 +57,7 @@ dependencies:
   file_picker: ^13.6.3 #文件选择
   window_manager: ^0.5.1 #窗口管理
   floating: ^7.0.0 #PIP画中画
-  flutter_inappwebview: ^6.1.5 #WebView
+  flutter_inappwebview: 6.2.0-beta.3 #WebView
   connectivity_plus: ^7.3.2 #网络状态
   qr_code_scanner_plus: ^2.5.0 #二维码扫描
   volume_controller: ^3.7.1 #音量控制
