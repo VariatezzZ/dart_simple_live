@@ -38,11 +38,29 @@ jobs:
           flutter-version-file: simple_live_app/.fvmrc
           cache: true
 
+      - name: Report Dart version
+        working-directory: ${{ matrix.project }}
+        shell: bash
+        run: echo "::notice title=Dart version::$(dart --version 2>&1)"
+
       - name: Pub get and analyze
         working-directory: ${{ matrix.project }}
+        shell: bash
         run: |
-          dart pub get
-          dart analyze --no-fatal-infos
+          if ! dart pub get > /tmp/pub-get.log 2>&1; then
+            cat /tmp/pub-get.log
+            while IFS= read -r line; do
+              echo "::error title=pub get failed::$line"
+            done < <(tail -n 40 /tmp/pub-get.log)
+            exit 1
+          fi
+          if ! dart analyze --no-fatal-infos > /tmp/analyze.log 2>&1; then
+            cat /tmp/analyze.log
+            while IFS= read -r line; do
+              echo "::error title=analyze failed::$line"
+            done < <(tail -n 40 /tmp/analyze.log)
+            exit 1
+          fi
 
       - name: Core unit tests
         if: matrix.project == 'simple_live_core'
@@ -68,12 +86,36 @@ jobs:
           flutter-version-file: simple_live_app/.fvmrc
           cache: true
 
+      - name: Report Flutter version
+        working-directory: ${{ matrix.project }}
+        shell: bash
+        run: echo "::notice title=Flutter version::$(flutter --version 2>&1 | tr '\n' ' ')"
+
       - name: Pub get, analyze and test
         working-directory: ${{ matrix.project }}
+        shell: bash
         run: |
-          flutter pub get
-          flutter analyze --no-fatal-infos
-          flutter test
+          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
+            cat /tmp/pub-get.log
+            while IFS= read -r line; do
+              echo "::error title=pub get failed::$line"
+            done < <(tail -n 40 /tmp/pub-get.log)
+            exit 1
+          fi
+          if ! flutter analyze --no-fatal-infos > /tmp/analyze.log 2>&1; then
+            cat /tmp/analyze.log
+            while IFS= read -r line; do
+              echo "::error title=analyze failed::$line"
+            done < <(tail -n 40 /tmp/analyze.log)
+            exit 1
+          fi
+          if ! flutter test > /tmp/test.log 2>&1; then
+            cat /tmp/test.log
+            while IFS= read -r line; do
+              echo "::error title=test failed::$line"
+            done < <(tail -n 40 /tmp/test.log)
+            exit 1
+          fi
 
   build-android:
     runs-on: ubuntu-24.04
