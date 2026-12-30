@@ -55,7 +55,7 @@ dependencies:
   auto_orientation_v2: ^2.4.7 #屏幕方向
   wakelock_plus: ^1.8.2 #屏幕常亮
   file_picker: ^13.6.3 #文件选择
-  window_manager: ^0.7.2 #窗口管理
+  window_manager: ^0.5.1 #窗口管理
   floating: ^7.0.0 #PIP画中画
   flutter_inappwebview: ^6.1.5 #WebView
   connectivity_plus: ^7.3.2 #网络状态

@@ -54,7 +54,7 @@ jobs:
             done < <(tail -n 40 /tmp/pub-get.log)
             exit 1
           fi
-          if ! dart analyze --no-fatal-infos > /tmp/analyze.log 2>&1; then
+          if ! dart analyze > /tmp/analyze.log 2>&1; then
             cat /tmp/analyze.log
             while IFS= read -r line; do
               echo "::error title=analyze failed::$line"
@@ -156,9 +156,22 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ matrix.project }}
+        shell: bash
         run: |
-          flutter pub get
-          flutter build apk --debug
+          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
+            cat /tmp/pub-get.log
+            while IFS= read -r line; do
+              echo "::error title=pub get failed::$line"
+            done < <(tail -n 40 /tmp/pub-get.log)
+            exit 1
+          fi
+          if ! flutter build apk --debug > /tmp/build.log 2>&1; then
+            cat /tmp/build.log
+            while IFS= read -r line; do
+              echo "::error title=build failed::$line"
+            done < <(tail -n 40 /tmp/build.log)
+            exit 1
+          fi
 
   build-windows:
     runs-on: windows-2022
@@ -179,6 +192,19 @@ jobs:
 
       - name: Build Windows debug
         working-directory: simple_live_app
+        shell: bash
         run: |
-          flutter pub get
-          flutter build windows --debug
+          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
+            cat /tmp/pub-get.log
+            while IFS= read -r line; do
+              echo "::error title=pub get failed::$line"
+            done < <(tail -n 40 /tmp/pub-get.log)
+            exit 1
+          fi
+          if ! flutter build windows --debug > /tmp/build.log 2>&1; then
+            cat /tmp/build.log
+            while IFS= read -r line; do
+              echo "::error title=build failed::$line"
+            done < <(tail -n 40 /tmp/build.log)
+            exit 1
+          fi
