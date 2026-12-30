@@ -1,18 +1,7 @@
 name: simple-live-build
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing release tag to build and publish"
-        required: true
-        type: string
-
-permissions:
-  contents: write
 
 env:
   JAVA_VERSION: "17"
@@ -26,8 +15,6 @@ jobs:
     steps:
       - name: Checkout source repository
         uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.tag || github.ref }}
 
       # Android signing setup
       - name: Download Android keystore
@@ -96,8 +83,6 @@ jobs:
     steps:
       - name: Checkout source repository
         uses: actions/checkout@v6
-        with:
-          ref: ${{ inputs.tag || github.ref }}
 
       - name: Flutter action
         uses: subosito/flutter-action@v2
@@ -129,26 +114,3 @@ jobs:
           name: windows
           path: |
             simple_live_app/build/dist/*/*.zip
-
-  publish-release:
-    needs:
-      - build-android
-      - build-windows
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-
-      - name: Publish release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
-          fi
-          mapfile -d '' files < <(find artifacts -type f -print0)
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
