@@ -4,7 +4,6 @@ class BinaryWriter {
   List<int> buffer;
   int position = 0;
   BinaryWriter(this.buffer);
-  int get length => buffer.length;
 
   void writeBytes(List<int> list) {
     buffer.addAll(list);
@@ -31,36 +30,12 @@ class BinaryWriter {
     buffer.addAll(bytes.buffer.asUint8List());
     position += len;
   }
-
-  void writeDouble(double value, int len, {Endian endian = Endian.big}) {
-    var b = Uint8List(len).buffer;
-    var bytes = ByteData.view(b);
-
-    if (len == 4) {
-      bytes.setFloat32(0, value, endian);
-    }
-    if (len == 8) {
-      bytes.setFloat64(0, value, endian);
-    }
-
-    buffer.addAll(bytes.buffer.asUint8List());
-    position += len;
-  }
 }
 
 class BinaryReader {
   Uint8List buffer;
   int position = 0;
   BinaryReader(this.buffer);
-  int get length => buffer.length;
-
-  /// 从当前流中读取下一个字节，并使流的当前位置提升 1 个字节
-  /// 返回下一个字节(0-255)
-  int read() {
-    var byte = buffer[position];
-    position += 1;
-    return byte;
-  }
 
   /// 从当前流中读取指定长度的字节整数，并使流的当前位置提升指定长度。
   /// [len] 指定长度
@@ -111,12 +86,6 @@ class BinaryReader {
     return readInt(4, endian: endian);
   }
 
-  /// 读取字节
-  /// int长度=8
-  int readLong({Endian endian = Endian.big}) {
-    return readInt(8, endian: endian);
-  }
-
   /// 从当前流中读取指定长度的字节数组，并使流的当前位置提升指定长度。
   /// [len] 指定长度
   /// 返回字节数组
@@ -125,25 +94,5 @@ class BinaryReader {
         Uint8List.fromList(buffer.getRange(position, position + len).toList());
     position += len;
     return bytes;
-  }
-
-  /// 从当前流中读取指定长度的字节浮点数，并使流的当前位置提升指定长度。
-  /// [len] 指定长度
-  /// len=4为float,8为double。dart中统一为double类型
-  /// 返回浮点数
-  double readFloat(int len, {Endian endian = Endian.big}) {
-    var result = 0.0;
-    var bytes =
-        Uint8List.fromList(buffer.getRange(position, position + len).toList());
-    var byteBuffer = bytes.buffer;
-    var data = ByteData.view(byteBuffer);
-    if (len == 4) {
-      result = data.getFloat32(0, endian);
-    }
-    if (len == 8) {
-      result = data.getFloat64(0, endian);
-    }
-    position += len;
-    return result;
   }
 }

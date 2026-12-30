@@ -427,13 +427,9 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     currentLineInfo.value = "线路${currentLineIndex + 1}";
     errorMsg.value = "";
 
-    final mediaList = playUrls.map((url) {
-      var finalUrl = url;
-      if (AppSettingsController.instance.playerForceHttps.value) {
-        finalUrl = finalUrl.replaceAll("http://", "https://");
-      }
-      return Media(finalUrl, httpHeaders: playHeaders);
-    }).toList();
+    final mediaList = playUrls
+        .map((url) => Media(url, httpHeaders: playHeaders))
+        .toList();
 
     // 初始化播放器并设置 ao 参数
     await initializePlayer();
@@ -1088,6 +1084,7 @@ ${error?.stackTrace}''');
       Log.d("进入后台");
       //进入后台，关闭弹幕
       danmakuController?.clear();
+      danmakuController?.pause();
       isBackground = true;
     } else
     //返回前台

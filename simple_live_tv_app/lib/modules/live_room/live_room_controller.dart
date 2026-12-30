@@ -87,17 +87,6 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
     super.onInit();
   }
 
-  void refreshRoom() {
-    //messages.clear();
-
-    liveDanmaku.stop();
-
-    loadData();
-    if (showDanmakuState.value) {
-      danmakuController?.resume();
-    }
-  }
-
   /// 初始化弹幕接收事件
   void initDanmau() {
     liveDanmaku.onMessage = onWSMessage;
@@ -478,6 +467,7 @@ class LiveRoomController extends PlayerController with WidgetsBindingObserver {
       Log.d("进入后台");
       //进入后台，关闭弹幕
       danmakuController?.clear();
+      danmakuController?.pause();
       isBackground = true;
     } else
     //返回前台

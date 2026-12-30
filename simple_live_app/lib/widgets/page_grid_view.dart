@@ -14,7 +14,6 @@ class PageGridView extends StatelessWidget {
   final IndexedWidgetBuilder itemBuilder;
   final EdgeInsets? padding;
   final bool firstRefresh;
-  final Function()? onLoginSuccess;
   final bool showPageLoadding;
   final double crossAxisSpacing, mainAxisSpacing;
   final int crossAxisCount;
@@ -25,7 +24,6 @@ class PageGridView extends StatelessWidget {
     this.padding,
     this.firstRefresh = false,
     this.showPageLoadding = false,
-    this.onLoginSuccess,
     this.crossAxisSpacing = 0.0,
     this.mainAxisSpacing = 0.0,
     this.showPCRefreshButton = true,

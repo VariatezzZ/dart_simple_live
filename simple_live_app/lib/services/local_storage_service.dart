@@ -23,9 +23,6 @@ class LocalStorageService extends GetxService {
   /// * [2] 深色模式
   static const String kThemeMode = "ThemeMode";
 
-  /// DEBUG模式
-  static const String kDebugModeKey = "DebugMode";
-
   /// 弹幕大小
   static const String kDanmuSize = "DanmuSize";
 
@@ -37,18 +34,6 @@ class LocalStorageService extends GetxService {
 
   /// 弹幕透明度
   static const String kDanmuOpacity = "DanmuOpacity";
-
-  /// 弹幕描边大小
-  static const String kDanmuStrokeWidth = "DanmuStrokeWidth";
-
-  /// 弹幕-屏蔽滚动
-  static const String kDanmuHideScroll = "DanmuHideScroll";
-
-  /// 弹幕-屏蔽底部
-  static const String kDanmuHideBottom = "DanmuHideBottom";
-
-  /// 弹幕-屏蔽顶部
-  static const String kDanmuHideTop = "DanmuHideTop";
 
   /// 弹幕-顶部边距
   static const String kDanmuTopMargin = "DanmuTopMargin";
@@ -95,12 +80,6 @@ class LocalStorageService extends GetxService {
 
   /// 播放器后台自动暂停
   static const String kPlayerAutoPause = "PlayerAutoPause";
-
-  /// 播放器缓冲区大小
-  static const String kPlayerBufferSize = "PlayerBufferSize";
-
-  /// 播放器强制使用HTTPS
-  static const String kPlayerForceHttps = "PlayerForceHttps";
 
   /// 自动全屏
   static const String kAutoFullScreen = "AutoFullScreen";
@@ -196,8 +175,4 @@ class LocalStorageService extends GetxService {
     return await settingsBox.put(key, value);
   }
 
-  Future removeValue<T>(dynamic key) async {
-    Log.d("Remove LocalStorage：$key");
-    return await settingsBox.delete(key);
-  }
 }

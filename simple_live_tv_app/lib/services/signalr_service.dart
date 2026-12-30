@@ -88,12 +88,6 @@ class SignalRService {
     });
   }
 
-  Future<void> disconnect() async {
-    await hubConnection?.stop();
-    state = SignalRConnectionState.disconnected;
-    _stateStreamController.add(state);
-  }
-
   Future<Resp<String>> createRoom() async {
     if (state != SignalRConnectionState.connected) {
       throw Exception("not connected");
@@ -104,32 +98,6 @@ class SignalRService {
     var resp = await hubConnection
         ?.invoke("CreateRoom", args: [app, platform, version]);
     return Resp<String>.fromObject(resp);
-  }
-
-  Future<Resp> joinRoom(String roomId) async {
-    if (state != SignalRConnectionState.connected) {
-      throw Exception("not connected");
-    }
-    String app = "Simple Live TV";
-    String platform = 'tv';
-    String version = Utils.packageInfo.version;
-    var resp = await hubConnection
-        ?.invoke("JoinRoom", args: [roomId, app, platform, version]);
-    return Resp.fromObject(resp);
-  }
-
-  Future<Resp> sendContent({
-    required String roomName,
-    required String action,
-    required bool overlay,
-    required String content,
-  }) async {
-    if (state != SignalRConnectionState.connected) {
-      throw Exception("not connected");
-    }
-    var resp =
-        await hubConnection?.invoke(action, args: [roomName, overlay, content]);
-    return Resp.fromObject(resp);
   }
 
   void dispose() {

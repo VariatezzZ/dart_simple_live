@@ -6,7 +6,6 @@ import 'package:simple_live_app/services/follow_service.dart';
 import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_card.dart';
 import 'package:simple_live_app/widgets/settings/settings_switch.dart';
-import 'dart:io';
 
 class FollowSettingsPage extends GetView<AppSettingsController> {
   const FollowSettingsPage({super.key});
@@ -57,12 +56,12 @@ class FollowSettingsPage extends GetView<AppSettingsController> {
                   () {
                     var threadCount = controller.updateFollowThreadCount.value;
                     var displayValue = threadCount == 0
-                        ? "自动 (根据 CPU 核心数)"
+                        ? "自动 (按站点)"
                         : "$threadCount";
 
                     return SettingsAction(
                       title: "更新并发数",
-                      subtitle: "0 = 自动根据 CPU 核心数优化（推荐），或手动设置 1-20",
+                      subtitle: "0 = 按站点自动优化, 或手动设置 1-20",
                       value: displayValue,
                       onTap: () {
                         showConcurrencyDialog();
@@ -105,8 +104,6 @@ class FollowSettingsPage extends GetView<AppSettingsController> {
 
   void showConcurrencyDialog() {
     var currentValue = controller.updateFollowThreadCount.value;
-    var cpuCount = Platform.numberOfProcessors;
-    var autoValue = (cpuCount * 2.5).round().clamp(4, 20);
 
     Get.dialog(
       AlertDialog(
@@ -116,11 +113,7 @@ class FollowSettingsPage extends GetView<AppSettingsController> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "CPU 核心数: $cpuCount",
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-            Text(
-              "自动推荐值: $autoValue",
+              "0 表示按站点自动优化并发, 手动值会作为每个站点的上限.",
               style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 16),
@@ -134,7 +127,7 @@ class FollowSettingsPage extends GetView<AppSettingsController> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _buildQuickOption(0, "自动 ($autoValue)", currentValue),
+                _buildQuickOption(0, "自动", currentValue),
                 _buildQuickOption(4, "4", currentValue),
                 _buildQuickOption(8, "8", currentValue),
                 _buildQuickOption(12, "12", currentValue),

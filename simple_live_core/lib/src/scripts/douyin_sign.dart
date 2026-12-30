@@ -10648,22 +10648,58 @@ function getMSSDKSignature(msStub, userAgent) {
 ''';
 
   static const String defaultUserAgent = DouyinSite.kDefaultUserAgent;
-  static String getAbogusUrl(String url, String userAgent) {
-    JsRuntime flutterJs = JsRuntime(
-      memoryLimit: 4 * 1024 * 1024,
+
+  static JsRuntime? _abogusRuntime;
+  static int _abogusUseCount = 0;
+
+  static JsRuntime _acquireAbogusRuntime() {
+    var runtime = _abogusRuntime;
+    if (runtime != null) {
+      return runtime;
+    }
+    var created = JsRuntime(
+      memoryLimit: 8 * 1024 * 1024,
       maxStackSize: 64 * 1024,
     );
+    created.eval(kABogus);
+    _abogusRuntime = created;
+    return created;
+  }
+
+  static void _releaseAbogusRuntime() {
+    var runtime = _abogusRuntime;
+    _abogusRuntime = null;
+    _abogusUseCount = 0;
+    if (runtime != null) {
+      try {
+        runtime.dispose();
+      } catch (_) {
+        // Ignore dispose errors, a new runtime will be created on demand.
+      }
+    }
+  }
+
+  static String getAbogusUrl(String url, String userAgent) {
     final msToken = generateMsToken(107);
     var params = ('$url&msToken=$msToken').split('?')[1];
     var query = params.contains("?") ? params.split("?")[1] : params;
-    var jsCode = kABogus;
-    flutterJs.eval(jsCode);
-    // 执行getABogus函数
-    var aBogus = flutterJs.eval("getABogus('$query', '$userAgent')");
-    flutterJs.dispose();
-    var newUrl =
-        '$url&msToken=${Uri.encodeComponent(msToken)}&a_bogus=${Uri.encodeComponent(aBogus)}';
-    return newUrl;
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        var runtime = _acquireAbogusRuntime();
+        // 执行getABogus函数
+        var aBogus = runtime.eval("getABogus('$query', '$userAgent')");
+        _abogusUseCount++;
+        if (_abogusUseCount >= 500) {
+          _releaseAbogusRuntime();
+        }
+        return '$url&msToken=${Uri.encodeComponent(msToken)}&a_bogus=${Uri.encodeComponent(aBogus)}';
+      } catch (e) {
+        lastError = e;
+        _releaseAbogusRuntime();
+      }
+    }
+    throw Exception("抖音签名失败: $lastError");
   }
 
   static String getSignature(String roomId, String uniqueId) {

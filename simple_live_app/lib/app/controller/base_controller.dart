@@ -47,7 +47,6 @@ class BaseController extends GetxController {
     return exception.toString().replaceAll("Exception:", "");
   }
 
-  void onLogin() {}
   void onLogout() {}
 }
 
@@ -55,8 +54,6 @@ class BasePageController<T> extends BaseController {
   final ScrollController scrollController = ScrollController();
   final EasyRefreshController easyRefreshController = EasyRefreshController();
   int currentPage = 1;
-  int count = 0;
-  int maxPage = 0;
   int pageSize = 24;
   var canLoadMore = false.obs;
   var list = <T>[].obs;

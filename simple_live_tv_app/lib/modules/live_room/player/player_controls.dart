@@ -52,10 +52,7 @@ Widget buildControls(VideoState videoState, LiveRoomController controller) {
         () => AnimatedPositioned(
           left: 0,
           right: 0,
-          top: (controller.showControlsState.value &&
-                  !controller.lockControlsState.value)
-              ? 0
-              : -200.w,
+          top: controller.showControlsState.value ? 0 : -200.w,
           duration: const Duration(milliseconds: 200),
           child: Container(
             padding: EdgeInsets.only(
@@ -109,10 +106,7 @@ Widget buildControls(VideoState videoState, LiveRoomController controller) {
         () => AnimatedPositioned(
           left: 0,
           right: 0,
-          bottom: (controller.showControlsState.value &&
-                  !controller.lockControlsState.value)
-              ? 0
-              : -300.w,
+          bottom: controller.showControlsState.value ? 0 : -300.w,
           duration: const Duration(milliseconds: 200),
           child: Container(
             decoration: const BoxDecoration(

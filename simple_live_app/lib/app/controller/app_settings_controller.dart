@@ -35,8 +35,6 @@ class AppSettingsController extends GetxController {
         .getValue(LocalStorageService.kDanmuSpeed, 10.0);
     danmuEnable.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuEnable, true);
-    danmuStrokeWidth.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
     danmuTopMargin.value = LocalStorageService.instance
         .getValue(LocalStorageService.kDanmuTopMargin, 0.0);
     danmuBottomMargin.value = LocalStorageService.instance
@@ -77,11 +75,11 @@ class AppSettingsController extends GetxController {
     playerAutoPause.value = LocalStorageService.instance
         .getValue(LocalStorageService.kPlayerAutoPause, false);
 
-    playerForceHttps.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerForceHttps, false);
-
     autoFullScreen.value = LocalStorageService.instance
         .getValue(LocalStorageService.kAutoFullScreen, false);
+
+    playershowSuperChat.value = LocalStorageService.instance
+        .getValue(LocalStorageService.kPlayerShowSuperChat, true);
 
     // ignore: invalid_use_of_protected_member
     shieldList.value = LocalStorageService.instance.shieldBox.values.toSet();
@@ -106,9 +104,6 @@ class AppSettingsController extends GetxController {
 
     bilibiliLoginTip.value = LocalStorageService.instance
         .getValue(LocalStorageService.kBilibiliLoginTip, true);
-
-    playerBufferSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerBufferSize, 32);
 
     logEnable.value = LocalStorageService.instance
         .getValue(LocalStorageService.kLogEnable, false);
@@ -203,35 +198,6 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kFirstRun, false);
   }
 
-  void changeTheme() {
-    Get.dialog(
-      RadioGroup(
-        groupValue: themeMode.value,
-        onChanged: (e) {
-          Get.back();
-          setTheme(e ?? 0);
-        },
-        child: const SimpleDialog(
-          title: Text("设置主题"),
-          children: [
-            RadioListTile<int>(
-              title: Text("跟随系统"),
-              value: 0,
-            ),
-            RadioListTile<int>(
-              title: Text("浅色模式"),
-              value: 1,
-            ),
-            RadioListTile<int>(
-              title: Text("深色模式"),
-              value: 2,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void setTheme(int i) {
     themeMode.value = i;
     var mode = ThemeMode.values[i];
@@ -296,13 +262,6 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kDanmuEnable, e);
   }
 
-  var danmuStrokeWidth = 2.0.obs;
-  void setDanmuStrokeWidth(double e) {
-    danmuStrokeWidth.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuStrokeWidth, e);
-  }
-
   var danmuFontWeight = 4.obs;
   void setDanmuFontWeight(int e) {
     danmuFontWeight.value = e;
@@ -350,13 +309,6 @@ class AppSettingsController extends GetxController {
     playerCompatMode.value = e;
     LocalStorageService.instance
         .setValue(LocalStorageService.kPlayerCompatMode, e);
-  }
-
-  var playerBufferSize = 32.obs;
-  void setPlayerBufferSize(int e) {
-    playerBufferSize.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerBufferSize, e);
   }
 
   var playerAutoPause = false.obs;
@@ -525,10 +477,4 @@ class AppSettingsController extends GetxController {
         .setValue(LocalStorageService.kUpdateFollowThreadCount, e);
   }
 
-  var playerForceHttps = false.obs;
-  void setPlayerForceHttps(bool e) {
-    playerForceHttps.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerForceHttps, e);
-  }
 }

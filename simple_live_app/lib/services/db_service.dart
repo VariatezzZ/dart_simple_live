@@ -19,11 +19,6 @@ class DBService extends GetxService {
     tagBox = await Hive.openBox("FollowUserTag");
   }
 
-  // follow_user_tag 相关逻辑
-  bool getFollowTagExist(String id) {
-    return tagBox.containsKey(id);
-  }
-
   // 删除标签
   Future deleteFollowTag(String id) async {
     await tagBox.delete(id);

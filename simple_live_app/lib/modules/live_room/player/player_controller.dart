@@ -76,9 +76,6 @@ mixin PlayerMixin {
 }
 
 mixin PlayerStateMixin on PlayerMixin {
-  ///音量控制条计时器
-  Timer? hidevolumeTimer;
-
   /// 是否进入桌面端小窗
   RxBool smallWindowState = false.obs;
 
@@ -87,12 +84,6 @@ mixin PlayerStateMixin on PlayerMixin {
 
   /// 是否显示控制器
   RxBool showControlsState = false.obs;
-
-  /// 是否显示设置窗口
-  RxBool showSettingState = false.obs;
-
-  /// 是否显示弹幕设置窗口
-  RxBool showDanmakuSettingState = false.obs;
 
   /// 是否处于锁定控制器状态
   RxBool lockControlsState = false.obs;
@@ -106,25 +97,13 @@ mixin PlayerStateMixin on PlayerMixin {
   /// 手势Tip文本
   RxString gestureTipText = "".obs;
 
-  /// 显示提示底部Tip
-  RxBool showBottomTip = false.obs;
-
-  /// 提示底部Tip文本
-  RxString bottomTipText = "".obs;
-
   /// 自动隐藏控制器计时器
   Timer? hideControlsTimer;
-
-  /// 自动隐藏提示计时器
-  Timer? hideSeekTipTimer;
 
   /// 是否为竖屏直播间
   var isVertical = false.obs;
 
   Widget? danmakuView;
-
-  var showQualites = false.obs;
-  var showLines = false.obs;
 
   /// 隐藏控制器
   void hideControls() {

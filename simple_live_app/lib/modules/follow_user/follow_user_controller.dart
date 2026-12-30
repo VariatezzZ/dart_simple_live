@@ -42,20 +42,17 @@ class FollowUserController extends BasePageController<FollowUser> {
       filterData();
     });
     super.onInit();
+    unawaited(refreshData(force: false));
   }
 
   @override
-  Future refreshData() async {
-    await FollowService.instance.loadData();
+  Future refreshData({bool force = true}) async {
+    await FollowService.instance.loadData(force: force);
     updateTagList();
     super.refreshData();
   }
 
-  @override
-  Future<List<FollowUser>> getData(int page, int pageSize) async {
-    if (page > 1) {
-      return Future.value([]);
-    }
+  List<FollowUser> _filteredFollowList() {
     if (filterMode.value.tag == "全部") {
       return FollowService.instance.followList.value;
     } else if (filterMode.value.tag == "直播中") {
@@ -66,6 +63,14 @@ class FollowUserController extends BasePageController<FollowUser> {
       FollowService.instance.filterDataByTag(filterMode.value);
       return FollowService.instance.curTagFollowList.value;
     }
+  }
+
+  @override
+  Future<List<FollowUser>> getData(int page, int pageSize) async {
+    if (page > 1) {
+      return Future.value([]);
+    }
+    return _filteredFollowList();
   }
 
   void updateTagList() {
@@ -79,16 +84,7 @@ class FollowUserController extends BasePageController<FollowUser> {
   }
 
   void filterData() {
-    if (filterMode.value.tag == "全部") {
-      list.assignAll(FollowService.instance.followList.value);
-    } else if (filterMode.value.tag == "直播中") {
-      list.assignAll(FollowService.instance.liveList.value);
-    } else if (filterMode.value.tag == "未开播") {
-      list.assignAll(FollowService.instance.notLiveList.value);
-    } else {
-      FollowService.instance.filterDataByTag(filterMode.value);
-      list.assignAll(FollowService.instance.curTagFollowList);
-    }
+    list.assignAll(_filteredFollowList());
   }
 
   void setFilterMode(FollowUserTag tag) {

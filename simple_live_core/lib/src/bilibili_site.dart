@@ -1,8 +1,11 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
 import 'package:simple_live_core/src/common/convert_helper.dart';
 import 'package:simple_live_core/src/common/http_client.dart';
+import 'package:simple_live_core/src/common/playback_error.dart';
+import 'package:simple_live_core/src/common/playback_utils.dart';
 import 'package:simple_live_core/src/danmaku/bilibili_danmaku.dart';
 import 'package:simple_live_core/src/interface/live_danmaku.dart';
 import 'package:simple_live_core/src/interface/live_site.dart';
@@ -13,6 +16,7 @@ import 'package:simple_live_core/src/model/live_play_url.dart';
 import 'package:simple_live_core/src/model/live_room_item.dart';
 import 'package:simple_live_core/src/model/live_search_result.dart';
 import 'package:simple_live_core/src/model/live_room_detail.dart';
+import 'package:simple_live_core/src/model/live_status_info.dart';
 import 'package:simple_live_core/src/model/live_play_quality.dart';
 import 'package:simple_live_core/src/model/live_category_result.dart';
 
@@ -36,6 +40,7 @@ class BiliBiliSite implements LiveSite {
   String buvid3 = "";
   String buvid4 = "";
   String accessId = "";
+  Future<Map>? _buvidRequest;
   Future<Map<String, String>> getHeader() async {
     if (buvid3.isEmpty) {
       var buvidInfo = await getBuvid();
@@ -123,85 +128,355 @@ class BiliBiliSite implements LiveSite {
 
   @override
   Future<List<LivePlayQuality>> getPlayQualites(
-      {required LiveRoomDetail detail}) async {
-    List<LivePlayQuality> qualities = [];
-    var result = await HttpClient.instance.getJson(
-      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
-      queryParameters: {
-        "room_id": detail.roomId,
-        "protocol": "0,1",
-        "format": "0,1,2",
-        "codec": "0,1",
-        "platform": "web",
-      },
-      header: await getHeader(),
-    );
-    var qualitiesMap = <int, String>{};
-    for (var item in result["data"]["playurl_info"]["playurl"]["g_qn_desc"]) {
-      qualitiesMap[int.tryParse(item["qn"].toString()) ?? 0] =
-          item["desc"].toString();
+      {required LiveRoomDetail detail, CancelToken? cancel}) async {
+    if (!detail.status) {
+      throw PlaybackException(PlaybackErrorType.offline, "Room is offline");
     }
-
-    for (var item in result["data"]["playurl_info"]["playurl"]["stream"][0]
-        ["format"][0]["codec"][0]["accept_qn"]) {
-      var qualityItem = LivePlayQuality(
-        quality: qualitiesMap[item] ?? "未知清晰度",
-        data: item,
-      );
-      qualities.add(qualityItem);
-    }
-    return qualities;
+    checkPlaybackCancel(cancel);
+    final result = await _getPlayInfo(detail.roomId, "10000", cancel);
+    final selection = _selectPlayback(result, null);
+    return selection.qualities;
   }
 
   @override
-  Future<LivePlayUrl> getPlayUrls(
-      {required LiveRoomDetail detail,
-      required LivePlayQuality quality}) async {
-    List<String> urls = [];
-    var result = await HttpClient.instance.getJson(
-      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
-      queryParameters: {
-        "room_id": detail.roomId,
-        "protocol": "0,1",
-        "format": "0,2",
-        "codec": "0",
-        "platform": "web",
-        "qn": quality.data,
+  Future<LivePlayUrl> getPlayUrls({
+    required LiveRoomDetail detail,
+    required LivePlayQuality quality,
+    CancelToken? cancel,
+  }) async {
+    if (!detail.status) {
+      throw PlaybackException(PlaybackErrorType.offline, "Room is offline");
+    }
+    final qn = numberValue(quality.data);
+    if (qn == null || qn == 0) {
+      throw PlaybackException(PlaybackErrorType.invalidInput, "Invalid quality");
+    }
+    checkPlaybackCancel(cancel);
+    final result = await _getPlayInfo(detail.roomId, qn.toString(), cancel);
+    final selection = _selectPlayback(result, qn);
+    if (selection.urls.isEmpty) {
+      throw PlaybackException(
+        PlaybackErrorType.unsupported,
+        "Unable to read playback urls",
+      );
+    }
+    return LivePlayUrl(
+      urls: selection.urls,
+      headers: {
+        "referer": kDefaultReferer,
+        "user-agent": kDefaultUserAgent,
       },
-      header: await getHeader(),
+      sources: selection.sources,
     );
-    var streamList = result["data"]["playurl_info"]["playurl"]["stream"];
-    for (var streamItem in streamList) {
-      var formatList = streamItem["format"];
-      for (var formatItem in formatList) {
-        var codecList = formatItem["codec"];
-        for (var codecItem in codecList) {
-          var urlList = codecItem["url_info"];
-          var baseUrl = codecItem["base_url"].toString();
-          for (var urlItem in urlList) {
-            urls.add(
-              "${urlItem["host"]}$baseUrl${urlItem["extra"]}",
-            );
+  }
+
+  Future<Map<String, String>> _getPlayHeader() async {
+    if (cookie.isNotEmpty) {
+      return getHeader();
+    }
+    return {
+      "user-agent": kDefaultUserAgent,
+      "referer": kDefaultReferer,
+    };
+  }
+
+  Future<Map> _getPlayInfo(
+      String roomId, String qn, CancelToken? cancel) async {
+    checkPlaybackCancel(cancel);
+    final expectedRoomId = numberValue(roomId);
+    if (expectedRoomId == null || expectedRoomId == 0) {
+      throw PlaybackException(PlaybackErrorType.invalidInput, "Invalid room id");
+    }
+    Map? map;
+    try {
+      final result = await HttpClient.instance.getJson(
+        "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
+        queryParameters: {
+          "room_id": roomId,
+          "protocol": "0,1",
+          "format": "0,1,2",
+          "codec": "0,1",
+          "platform": "web",
+          "qn": qn,
+        },
+        header: await _getPlayHeader(),
+        cancel: cancel,
+        timeout: const Duration(seconds: 8),
+      );
+      map = result is Map
+          ? result
+          : result is String
+              ? json.decode(result)
+              : null;
+    } catch (e) {
+      throw playbackErrorFromDio(e);
+    }
+    if (map == null) {
+      throw PlaybackException(
+          PlaybackErrorType.malformed, "Invalid play info response");
+    }
+    final code = numberValue(map["code"]);
+    if (code != null && code != 0) {
+      if (code == 404 || code == 1 || code == 60004) {
+        throw PlaybackException(PlaybackErrorType.notFound, "Room not found");
+      }
+      if (const [-101, -102, -104, -111, -352, -403, -412, -5090]
+          .contains(code)) {
+        throw PlaybackException(PlaybackErrorType.forbidden, "Forbidden");
+      }
+      if (code == -509 || code == -429) {
+        throw PlaybackException(PlaybackErrorType.rateLimited, "Rate limited");
+      }
+      if (code == -400) {
+        throw PlaybackException(PlaybackErrorType.invalidInput, "Invalid request");
+      }
+      if (const [-500, -502, -503].contains(code)) {
+        throw PlaybackException(PlaybackErrorType.network, "Server error");
+      }
+      throw PlaybackException(PlaybackErrorType.malformed, "Request failed");
+    }
+    final data = mapValue(map["data"]);
+    if (data == null) {
+      throw PlaybackException(PlaybackErrorType.malformed, "Missing play info");
+    }
+    final returnedRoomId = numberValue(data["room_id"]);
+    if (returnedRoomId == null || returnedRoomId != expectedRoomId) {
+      throw PlaybackException(PlaybackErrorType.malformed, "Room id mismatch");
+    }
+    return map;
+  }
+
+  _BiliSelection _selectPlayback(Map response, int? requestedQn) {
+    final data = mapValue(response["data"]);
+    if (data == null) {
+      throw PlaybackException(PlaybackErrorType.malformed, "Missing play info");
+    }
+    if (lockedKeys(data, const [
+      "is_hidden",
+      "is_locked",
+    ])) {
+      throw PlaybackException(PlaybackErrorType.forbidden, "Room is restricted");
+    }
+    if (flagValue(data["encrypted"]) && !flagValue(data["pwd_verified"])) {
+      throw PlaybackException(PlaybackErrorType.forbidden, "Room is restricted");
+    }
+    final liveStatus = numberValue(data["live_status"]);
+    if (liveStatus == null || liveStatus != 1) {
+      throw PlaybackException(PlaybackErrorType.offline, "Room is offline");
+    }
+    final playInfo = mapValue(data["playurl_info"]);
+    if (playInfo == null) {
+      throw PlaybackException(PlaybackErrorType.forbidden, "Play info unavailable");
+    }
+    final playurl = mapValue(playInfo["playurl"]);
+    if (playurl == null) {
+      throw PlaybackException(PlaybackErrorType.malformed, "Invalid play info");
+    }
+    final descriptions = <int, String>{};
+    for (final item in arrayValue(playurl["g_qn_desc"]) ?? const []) {
+      final entry = mapValue(item);
+      if (entry == null) {
+        continue;
+      }
+      final qn = numberValue(entry["qn"]);
+      if (qn != null) {
+        descriptions[qn] = textValue(entry["desc"], limit: 24);
+      }
+    }
+
+    final candidates = <_BiliCandidate>[];
+    final streams = arrayValue(playurl["stream"]) ?? const [];
+    for (final streamItem in streams.take(16)) {
+      final stream = mapValue(streamItem);
+      if (stream == null) {
+        continue;
+      }
+      final protocol = stream["protocol_name"];
+      final bool hls;
+      if (protocol == "http_stream") {
+        hls = false;
+      } else if (protocol == "http_hls") {
+        hls = true;
+      } else {
+        continue;
+      }
+      final formats = arrayValue(stream["format"]) ?? const [];
+      for (final formatItem in formats.take(16)) {
+        final format = mapValue(formatItem);
+        if (format == null) {
+          continue;
+        }
+        final formatName = format["format_name"];
+        if (!hls && formatName != "flv") {
+          continue;
+        }
+        if (hls && formatName != "ts" && formatName != "fmp4") {
+          continue;
+        }
+        final codecs = arrayValue(format["codec"]) ?? const [];
+        for (final codecItem in codecs.take(16)) {
+          final codec = mapValue(codecItem);
+          if (codec == null) {
+            continue;
+          }
+          final codecRank = videoCodecRank(codec["codec_name"]);
+          if (codecRank == null) {
+            continue;
+          }
+          if (flagValue(codec["drm"])) {
+            continue;
+          }
+          if (codec["current_qn"] == null && codec["url_info"] == null) {
+            continue;
+          }
+          final qn = numberValue(codec["current_qn"]);
+          if (qn == null || qn == 0) {
+            continue;
+          }
+          if (requestedQn != null && requestedQn != qn) {
+            continue;
+          }
+          final basePath = codec["base_url"]?.toString() ?? "";
+          if (basePath.isEmpty || !basePath.startsWith("/")) {
+            continue;
+          }
+          final lines = arrayValue(codec["url_info"]) ?? const [];
+          for (var i = 0; i < lines.length && i < 16; i++) {
+            final line = mapValue(lines[i]);
+            if (line == null) {
+              continue;
+            }
+            if (candidates.length >= 256) {
+              throw PlaybackException(
+                PlaybackErrorType.malformed,
+                "Too many playback candidates",
+              );
+            }
+            candidates.add(_BiliCandidate(
+              line: line,
+              basePath: basePath,
+              qn: qn,
+              hls: hls,
+              codecRank: codecRank,
+              order: candidates.length,
+              acceptQn: numberList(codec["accept_qn"]),
+            ));
           }
         }
       }
     }
-    // 对链接进行排序，包含mcdn的在后
-    urls.sort((a, b) {
-      if (a.contains("mcdn")) {
-        return 1;
-      } else {
-        return -1;
+    candidates.sort((a, b) {
+      final aHost = a.line["host"]?.toString() ?? "";
+      final bHost = b.line["host"]?.toString() ?? "";
+      final aMcdn = aHost.contains("mcdn");
+      final bMcdn = bHost.contains("mcdn");
+      if (aMcdn != bMcdn) {
+        return aMcdn ? 1 : -1;
       }
+      if (a.hls != b.hls) {
+        return a.hls ? 1 : -1;
+      }
+      if (a.codecRank != b.codecRank) {
+        return a.codecRank.compareTo(b.codecRank);
+      }
+      return a.order.compareTo(b.order);
     });
-    return LivePlayUrl(
+
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final tiers = <int>{};
+    int? selectedQn;
+    final urls = <String>[];
+    final sources = <LivePlaySource>[];
+    final seen = <String>{};
+    const mediaHeaders = {
+      "referer": kDefaultReferer,
+      "user-agent": kDefaultUserAgent,
+    };
+    for (final candidate in candidates) {
+      final line = candidate.line;
+      final host = line["host"]?.toString() ?? "";
+      final extra = line["extra"]?.toString() ?? "";
+      final raw = "$host${candidate.basePath}$extra";
+      final uri = parseMediaUri(
+        raw,
+        hostSuffixes: const [".bilivideo.com", ".bilivideo.cn"],
+        requireHls: candidate.hls,
+        requireFlv: !candidate.hls,
+      );
+      if (uri == null) {
+        continue;
+      }
+      int? expiresAt = queryExpiry(
+        uri,
+        numericKeys: const {"expires", "deadline"},
+        hexKeys: const {},
+      );
+      final ttl = numberValue(line["stream_ttl"]);
+      if (ttl != null && ttl != 0) {
+        final ttlExpiry = now + ttl;
+        if (expiresAt == null || ttlExpiry < expiresAt) {
+          expiresAt = ttlExpiry;
+        }
+      }
+      if (isExpired(expiresAt, now: now)) {
+        continue;
+      }
+      tiers.add(candidate.qn);
+      for (final lower in candidate.acceptQn) {
+        if (lower > 0 && lower < candidate.qn) {
+          tiers.add(lower);
+        }
+      }
+      if ((selectedQn ??= candidate.qn) == candidate.qn &&
+          urls.length < 16 &&
+          seen.add(uri.toString())) {
+        final lineId = candidate.hls
+            ? "hls-${sources.length + 1}"
+            : "${sources.length + 1}";
+        urls.add(uri.toString());
+        sources.add(LivePlaySource(
+          url: uri.toString(),
+          headers: Map<String, String>.from(mediaHeaders),
+          protocol: candidate.hls ? "hls" : "http-flv",
+          qualityId: candidate.qn.toString(),
+          lineId: lineId,
+          expiresAt: expiresAt,
+          videoCodec: videoCodecName(candidate.codecRank),
+          label: candidate.hls
+              ? "HLS line ${sources.length + 1}"
+              : "Line ${sources.length + 1}",
+        ));
+      }
+    }
+    if (selectedQn == null) {
+      throw PlaybackException(
+        PlaybackErrorType.unsupported,
+        "No available playback urls",
+      );
+    }
+    tiers.remove(selectedQn);
+    final ids = <int>[selectedQn];
+    final lower = tiers.toList()..sort((a, b) => b.compareTo(a));
+    ids.addAll(lower.take(31));
+    final qualities = ids
+        .map((id) => LivePlayQuality(
+              quality: descriptions[id] ?? "Quality $id",
+              data: id,
+            ))
+        .toList();
+    return _BiliSelection(
+      qualities: qualities,
       urls: urls,
-      headers: {
-        "referer": "https://live.bilibili.com",
-        "user-agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36 Edg/115.0.1901.188"
-      },
+      sources: sources,
     );
+  }
+
+  List<int> numberList(dynamic value) {
+    final list = arrayValue(value);
+    if (list == null) {
+      return const [];
+    }
+    return list.map(numberValue).whereType<int>().toList();
   }
 
   @override
@@ -387,6 +662,12 @@ class BiliBiliSite implements LiveSite {
 
   @override
   Future<bool> getLiveStatus({required String roomId}) async {
+    var info = await getLiveStatusInfo(roomId: roomId);
+    return info.isLive;
+  }
+
+  @override
+  Future<LiveStatusInfo> getLiveStatusInfo({required String roomId}) async {
     var result = await HttpClient.instance.getJson(
       "https://api.live.bilibili.com/room/v1/Room/get_info",
       queryParameters: {
@@ -394,7 +675,101 @@ class BiliBiliSite implements LiveSite {
       },
       header: await getHeader(),
     );
-    return (asT<int?>(result["data"]["live_status"]) ?? 0) == 1;
+    var data = result["data"];
+    var isLive = (asT<int?>(data["live_status"]) ?? 0) == 1;
+    return LiveStatusInfo(
+      isLive: isLive,
+      startTime: isLive ? _parseLiveStartTime(data["live_time"]) : null,
+      anchorUid: data["uid"]?.toString(),
+    );
+  }
+
+  /// Query live status for multiple anchors in one request.
+  /// Key of the result is the anchor uid.
+  Future<Map<String, LiveStatusInfo>> getLiveStatusInfoByUids(
+    List<String> uids,
+  ) async {
+    if (uids.isEmpty) {
+      return {};
+    }
+    // The endpoint accepts at most 99 uids per request.
+    var statusMap = <String, LiveStatusInfo>{};
+    for (var start = 0; start < uids.length; start += 99) {
+      var end = start + 99 > uids.length ? uids.length : start + 99;
+      var chunk = uids.sublist(start, end);
+      statusMap.addAll(await _getLiveStatusInfoByUidsChunk(chunk));
+    }
+    return statusMap;
+  }
+
+  Future<Map<String, LiveStatusInfo>> _getLiveStatusInfoByUidsChunk(
+    List<String> uids,
+  ) async {
+    var result = await HttpClient.instance.getJson(
+      "https://api.live.bilibili.com/room/v1/Room/get_status_info_by_uids",
+      queryParameters: {
+        "uids[]": uids,
+      },
+      header: await getHeader(),
+    );
+    var data = result["data"];
+    Iterable items;
+    if (data is List) {
+      items = data;
+    } else if (data is Map) {
+      items = data.values;
+    } else {
+      return {};
+    }
+    var statusMap = <String, LiveStatusInfo>{};
+    for (var item in items) {
+      if (item is! Map) {
+        continue;
+      }
+      var uid = item["uid"]?.toString();
+      if (uid == null || uid.isEmpty) {
+        continue;
+      }
+      var isLive = (asT<int?>(item["live_status"]) ?? 0) == 1;
+      statusMap[uid] = LiveStatusInfo(
+        isLive: isLive,
+        startTime: isLive ? _parseLiveStartTime(item["live_time"]) : null,
+        anchorUid: uid,
+      );
+    }
+    return statusMap;
+  }
+
+  String? _parseLiveStartTime(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+    if (value is int) {
+      return value > 0 ? value.toString() : null;
+    }
+    var text = value.toString().trim();
+    if (text.isEmpty || text == "0") {
+      return null;
+    }
+    var timestamp = int.tryParse(text);
+    if (timestamp != null) {
+      return timestamp > 0 ? timestamp.toString() : null;
+    }
+    var date = DateTime.tryParse(text.replaceFirst(" ", "T"));
+    if (date == null) {
+      return null;
+    }
+    // Bilibili returns Beijing time, convert the fields as UTC+8.
+    var utcMillis = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      date.hour,
+      date.minute,
+      date.second,
+    ).millisecondsSinceEpoch;
+    var seconds = utcMillis ~/ 1000 - 8 * 3600;
+    return seconds > 0 ? seconds.toString() : null;
   }
 
   @override
@@ -436,15 +811,30 @@ class BiliBiliSite implements LiveSite {
   ///   "b_4": "buvid4",
   /// }
   /// ```
-  Future<Map> getBuvid() async {
-    try {
-      if (cookie.contains("buvid3")) {
-        return {
-          "b_3": RegExp(r"buvid3=(.*?);").firstMatch(cookie)?.group(1) ?? "",
-          "b_4": RegExp(r"buvid4=(.*?);").firstMatch(cookie)?.group(1) ?? "",
-        };
-      }
+  Future<Map> getBuvid() {
+    if (cookie.contains("buvid3")) {
+      return Future.value({
+        "b_3": RegExp(r"buvid3=(.*?);").firstMatch(cookie)?.group(1) ?? "",
+        "b_4": RegExp(r"buvid4=(.*?);").firstMatch(cookie)?.group(1) ?? "",
+      });
+    }
 
+    var pending = _buvidRequest;
+    if (pending != null) {
+      return pending;
+    }
+
+    var request = _fetchBuvid();
+    _buvidRequest = request;
+    return request.whenComplete(() {
+      if (identical(_buvidRequest, request)) {
+        _buvidRequest = null;
+      }
+    });
+  }
+
+  Future<Map> _fetchBuvid() async {
+    try {
       var result = await HttpClient.instance.getJson(
         "https://api.bilibili.com/x/frontend/finger/spi",
         queryParameters: {},
@@ -453,6 +843,7 @@ class BiliBiliSite implements LiveSite {
           "referer": kDefaultReferer,
           "cookie": cookie,
         },
+        timeout: const Duration(seconds: 5),
       );
       return result["data"];
     } catch (e) {
@@ -607,4 +998,36 @@ class BiliBiliSite implements LiveSite {
     accessId = id ?? "";
     return accessId;
   }
+}
+
+class _BiliCandidate {
+  final Map line;
+  final String basePath;
+  final int qn;
+  final bool hls;
+  final int codecRank;
+  final int order;
+  final List<int> acceptQn;
+
+  _BiliCandidate({
+    required this.line,
+    required this.basePath,
+    required this.qn,
+    required this.hls,
+    required this.codecRank,
+    required this.order,
+    required this.acceptQn,
+  });
+}
+
+class _BiliSelection {
+  final List<LivePlayQuality> qualities;
+  final List<String> urls;
+  final List<LivePlaySource> sources;
+
+  _BiliSelection({
+    required this.qualities,
+    required this.urls,
+    required this.sources,
+  });
 }

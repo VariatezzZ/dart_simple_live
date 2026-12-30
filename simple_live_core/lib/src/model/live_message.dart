@@ -4,9 +4,6 @@ enum LiveMessageType {
   /// 聊天
   chat,
 
-  /// 礼物,暂时不支持
-  gift,
-
   /// 在线人数
   online,
 

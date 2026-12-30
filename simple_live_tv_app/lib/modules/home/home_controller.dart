@@ -27,10 +27,6 @@ class HomeController extends BaseController {
     Get.toNamed(RoutePath.kSync);
   }
 
-  void toFollow() {
-    Get.toNamed(RoutePath.kFollow);
-  }
-
   void toSettings() {
     Get.toNamed(RoutePath.kSettings);
   }

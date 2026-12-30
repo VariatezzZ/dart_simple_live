@@ -14,7 +14,6 @@ class LiveRoomCard extends StatelessWidget {
   final String anchor;
   final String roomId;
   final int online;
-  final bool autofocus;
   final AppFocusNode focusNode;
   final Function()? onTap;
   const LiveRoomCard({
@@ -24,7 +23,6 @@ class LiveRoomCard extends StatelessWidget {
     required this.roomId,
     required this.focusNode,
     required this.online,
-    this.autofocus = false,
     this.onTap,
     super.key,
   });

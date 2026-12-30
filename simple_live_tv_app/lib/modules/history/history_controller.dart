@@ -26,13 +26,4 @@ class HistoryController extends BasePageController<History> {
     await DBService.instance.historyBox.clear();
     refreshData();
   }
-
-  void removeItem(History item) async {
-    var result = await Utils.showAlertDialog("确定要删除此记录吗?", title: "删除记录");
-    if (!result) {
-      return;
-    }
-    await DBService.instance.historyBox.delete(item.id);
-    refreshData();
-  }
 }

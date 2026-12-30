@@ -90,25 +90,22 @@ class WebScoketUtils {
   bool _active = false;
   bool _connecting = false;
 
-  void connect({bool retry = false}) {
+  void connect() {
     _active = true;
     reconnectTime = 0;
     _generation++;
     _connecting = false;
     _cancelTimersAndTransport();
     status = SocketStatus.closed;
-    unawaited(_connectGeneration(_generation, startWithBackup: retry));
+    unawaited(_connectGeneration(_generation));
   }
 
-  Future<void> _connectGeneration(
-    int generation, {
-    bool startWithBackup = false,
-  }) async {
+  Future<void> _connectGeneration(int generation) async {
     if (!_isCurrent(generation) || _connecting) return;
     _connecting = true;
     Object? lastError;
     final urls = <String>[
-      if (!startWithBackup) url,
+      url,
       if (backupUrl != null && backupUrl!.isNotEmpty) backupUrl!,
     ];
     if (urls.isEmpty) urls.add(url);
@@ -166,9 +163,6 @@ class WebScoketUtils {
     unawaited(candidate.sink.close().catchError((Object error) {}));
   }
 
-  /// 连接完成。保留此方法以兼容现有调用方。
-  void ready() => _ready(_generation);
-
   void _ready(int generation) {
     if (!_isCurrent(generation) || webSocket == null) return;
     status = SocketStatus.connected;
@@ -206,8 +200,6 @@ class WebScoketUtils {
 
   void onError(Object error, Object stackTrace) => _handleFailure(error);
 
-  void onDone() => _handleFailure(StateError('WebSocket closed'));
-
   void _handleFailure(Object error, {int? generation}) {
     if (!_active || (generation != null && generation != _generation)) return;
     status = SocketStatus.failed;
@@ -244,11 +236,6 @@ class WebScoketUtils {
     final socket = webSocket;
     webSocket = null;
     unawaited(socket?.sink.close());
-  }
-
-  void reconnect() {
-    if (!_active) return;
-    _scheduleReconnect();
   }
 
   void _scheduleReconnect() {

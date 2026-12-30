@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:simple_live_core/src/model/live_anchor_item.dart';
 
 import '../interface/live_danmaku.dart';
@@ -6,6 +7,7 @@ import '../model/live_message.dart';
 import '../model/live_play_url.dart';
 import '../model/live_room_detail.dart';
 import '../model/live_search_result.dart';
+import '../model/live_status_info.dart';
 
 import '../model/live_category.dart';
 import '../model/live_play_quality.dart';
@@ -67,19 +69,27 @@ class LiveSite {
 
   /// 读取房间清晰度
   Future<List<LivePlayQuality>> getPlayQualites(
-      {required LiveRoomDetail detail}) {
+      {required LiveRoomDetail detail, CancelToken? cancel}) {
     return Future.value(<LivePlayQuality>[]);
   }
 
   /// 读取播放链接
-  Future<LivePlayUrl> getPlayUrls(
-      {required LiveRoomDetail detail, required LivePlayQuality quality}) {
+  Future<LivePlayUrl> getPlayUrls({
+    required LiveRoomDetail detail,
+    required LivePlayQuality quality,
+    CancelToken? cancel,
+  }) {
     return Future.value(LivePlayUrl(urls: []));
   }
 
   /// 查询直播状态
   Future<bool> getLiveStatus({required String roomId}) {
     return Future.value(false);
+  }
+
+  /// 查询直播状态, 返回开播时间等轻量信息
+  Future<LiveStatusInfo> getLiveStatusInfo({required String roomId}) async {
+    return LiveStatusInfo(isLive: await getLiveStatus(roomId: roomId));
   }
 
   /// 读取指定房间的SC

@@ -84,30 +84,6 @@ class Utils {
     return result ?? false;
   }
 
-  /// 提示弹窗
-  /// - `content` 内容
-  /// - `title` 弹窗标题
-  /// - `confirm` 确认按钮内容，留空为确定
-  static Future<bool> showMessageDialog(String content,
-      {String title = '', String confirm = '', bool selectable = false}) async {
-    var result = await Get.dialog(
-      AlertDialog(
-        title: Text(title),
-        content: Padding(
-          padding: AppStyle.edgeInsetsV12,
-          child: selectable ? SelectableText(content) : Text(content),
-        ),
-        actions: [
-          TextButton(
-            onPressed: (() => Get.back(result: true)),
-            child: Text(confirm.isEmpty ? "确定" : confirm),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
-
   static void showRightDialog({
     required String title,
     Function()? onDismiss,
@@ -276,33 +252,6 @@ class Utils {
     return result;
   }
 
-  static Future<T?> showOptionDialog<T>(
-    List<T> contents,
-    T value, {
-    String title = '',
-  }) async {
-    var result = await Get.dialog(
-      RadioGroup(
-        groupValue: value,
-        onChanged: (e) {
-          Get.back(result: e);
-        },
-        child: SimpleDialog(
-          title: Text(title),
-          children: contents
-              .map(
-                (e) => RadioListTile<T>(
-                  title: Text(e.toString()),
-                  value: e,
-                ),
-              )
-              .toList(),
-        ),
-      ),
-    );
-    return result;
-  }
-
   /// 多段指引用户内容的弹窗
   /// - `content` 内容：可滚动
   /// - `title` 顶部弹窗标题
@@ -342,42 +291,6 @@ class Utils {
     if (!result) {
       exit(0);
     }
-  }
-
-  static Future<T?> showMapOptionDialog<T>(
-    Map<T, String> contents,
-    T value, {
-    String title = '',
-  }) async {
-    var result = await Get.dialog(
-      RadioGroup(
-        groupValue: value,
-        onChanged: (e) {
-          Get.back(result: e);
-        },
-        child: SimpleDialog(
-          title: Text(title),
-          children: contents.keys
-              .map(
-                (e) => RadioListTile<T>(
-                  title: Text((contents[e] ?? '-').tr),
-                  value: e,
-                ),
-              )
-              .toList(),
-        ),
-      ),
-    );
-    return result;
-  }
-
-  static int parseVersion(String version) {
-    var sp = version.split('.');
-    var num = "";
-    for (var item in sp) {
-      num = num + item.padLeft(2, '0');
-    }
-    return int.parse(num);
   }
 
   static String onlineToString(int num) {

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:canvas_danmaku/canvas_danmaku.dart';
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:simple_live_tv_app/app/controller/base_controller.dart';
 import 'package:get/get.dart';
@@ -58,54 +57,18 @@ mixin PlayerStateMixin on PlayerMixin {
   /// 是否显示控制器
   RxBool showControlsState = false.obs;
 
-  /// 是否显示设置窗口
-  RxBool showSettingState = false.obs;
-
-  /// 是否显示弹幕设置窗口
-  RxBool showDanmakuSettingState = false.obs;
-
-  /// 是否处于锁定控制器状态
-  RxBool lockControlsState = false.obs;
-
   /// 是否处于全屏状态
   RxBool fullScreenState = false.obs;
-
-  /// 显示手势Tip
-  RxBool showGestureTip = false.obs;
-
-  /// 手势Tip文本
-  RxString gestureTipText = "".obs;
-
-  /// 显示提示底部Tip
-  RxBool showBottomTip = false.obs;
-
-  /// 提示底部Tip文本
-  RxString bottomTipText = "".obs;
 
   /// 自动隐藏控制器计时器
   Timer? hideControlsTimer;
 
-  /// 自动隐藏提示计时器
-  Timer? hideSeekTipTimer;
-
   Widget? danmakuView;
-
-  var showQualites = false.obs;
-  var showLines = false.obs;
 
   /// 隐藏控制器
   void hideControls() {
     showControlsState.value = false;
     hideControlsTimer?.cancel();
-  }
-
-  void setLockState() {
-    lockControlsState.value = !lockControlsState.value;
-    if (lockControlsState.value) {
-      showControlsState.value = false;
-    } else {
-      showControlsState.value = true;
-    }
   }
 
   /// 显示控制器
@@ -189,8 +152,6 @@ mixin PlayerDanmakuMixin on PlayerStateMixin {
   }
 }
 mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
-  final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-
   /// 初始化一些系统状态
   void initSystem() async {
     // 屏幕常亮
@@ -203,18 +164,6 @@ mixin PlayerSystemMixin on PlayerMixin, PlayerStateMixin, PlayerDanmakuMixin {
   /// 释放一些系统状态
   Future resetSystem() async {
     await WakelockPlus.disable();
-  }
-
-  /// 是否是IOS16以下
-  Future<bool> beforeIOS16() async {
-    if (Platform.isIOS) {
-      var info = await deviceInfo.iosInfo;
-      var version = info.systemVersion;
-      var versionInt = int.tryParse(version.split('.').first) ?? 0;
-      return versionInt < 16;
-    } else {
-      return false;
-    }
   }
 }
 

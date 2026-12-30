@@ -12,7 +12,11 @@ class FollowUser {
     required this.userName,
     required this.face,
     required this.addTime,
-    this.tag = "全部"
+    this.tag = "全部",
+    this.lastLiveStatus,
+    this.lastCheckedAt,
+    this.lastLiveStartTime,
+    this.anchorUid,
   });
 
   ///id=siteId_roomId
@@ -36,6 +40,22 @@ class FollowUser {
 
   @HiveField(6)
   String tag;
+
+  /// 上次查询到的直播状态, 0=未知 1=未开播 2=直播中
+  @HiveField(7)
+  int? lastLiveStatus;
+
+  /// 上次查询时间, 毫秒时间戳
+  @HiveField(8)
+  int? lastCheckedAt;
+
+  /// 上次查询到的开播时间, 秒时间戳
+  @HiveField(9)
+  String? lastLiveStartTime;
+
+  /// 主播在该平台的唯一ID, 目前用于B站批量查询
+  @HiveField(10)
+  String? anchorUid;
 
   /// 直播状态
   /// 0=未知(加载中) 1=未开播 2=直播中

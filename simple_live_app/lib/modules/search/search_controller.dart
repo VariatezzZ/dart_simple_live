@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
@@ -37,8 +35,6 @@ class AppSearchController extends GetxController
       }
     });
   }
-
-  StreamSubscription<dynamic>? streamSubscription;
 
   TextEditingController searchController = TextEditingController();
 
@@ -84,7 +80,6 @@ class AppSearchController extends GetxController
 
   @override
   void onClose() {
-    streamSubscription?.cancel();
     super.onClose();
   }
 }

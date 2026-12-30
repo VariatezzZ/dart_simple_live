@@ -1,11 +1,6 @@
 import 'dart:convert';
 
-T? asT<T>(dynamic value) {
-  if (value is T) {
-    return value;
-  }
-  return null;
-}
+import 'package:simple_live_core/simple_live_core.dart';
 
 class BiliBiliUserInfoModel {
   BiliBiliUserInfoModel({

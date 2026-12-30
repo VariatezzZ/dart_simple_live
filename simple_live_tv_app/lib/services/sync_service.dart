@@ -5,15 +5,9 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:network_info_plus/network_info_plus.dart';
-import 'package:simple_live_tv_app/app/constant.dart';
-import 'package:simple_live_tv_app/app/controller/app_settings_controller.dart';
-import 'package:simple_live_tv_app/app/event_bus.dart';
 import 'package:simple_live_tv_app/app/log.dart';
 import 'package:simple_live_tv_app/app/utils.dart';
-import 'package:simple_live_tv_app/models/db/follow_user.dart';
-import 'package:simple_live_tv_app/models/db/history.dart';
-import 'package:simple_live_tv_app/services/bilibili_account_service.dart';
-import 'package:simple_live_tv_app/services/db_service.dart';
+import 'package:simple_live_tv_app/services/sync_data_helper.dart';
 import 'package:udp/udp.dart';
 import 'package:shelf/shelf.dart' as shelf;
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -150,7 +144,7 @@ class SyncService extends GetxService {
       serverRouter.post('/sync/blocked_word', _syncBlockedWordReuqest);
       serverRouter.post('/sync/account/bilibili', _syncBiliAccountReuqest);
 
-      var server = await shelf_io.serve(
+      server = await shelf_io.serve(
         serverRouter,
         InternetAddress.anyIPv4,
         httpPort,
@@ -203,16 +197,9 @@ class SyncService extends GetxService {
       var body = await request.readAsString();
       Log.d('_syncFollowUserReuqest: $body');
       var jsonBody = json.decode(body);
-      if (overlay == 1) {
-        await DBService.instance.followBox.clear();
-      }
-      for (var item in jsonBody) {
-        var user = FollowUser.fromJson(item);
-        await DBService.instance.followBox.put(user.id, user);
-      }
+      await applySyncedFollowUsers(overlay == 1, jsonBody);
 
       SmartDialog.showToast('已同步关注用户列表');
-      EventBus.instance.emit(Constant.kUpdateFollow, 0);
       return toJsonResponse({
         'status': true,
         'message': 'success',
@@ -233,23 +220,9 @@ class SyncService extends GetxService {
       var body = await request.readAsString();
       Log.d('_syncFollowUserReuqest: $body');
       var jsonBody = json.decode(body);
-      if (overlay == 1) {
-        await DBService.instance.historyBox.clear();
-      }
-      for (var item in jsonBody) {
-        var history = History.fromJson(item);
-        if (DBService.instance.historyBox.containsKey(history.id)) {
-          var old = DBService.instance.historyBox.get(history.id);
-          //如果本地的更新时间比较新，就不更新
-          if (old!.updateTime.isAfter(history.updateTime)) {
-            continue;
-          }
-        }
-        await DBService.instance.addOrUpdateHistory(history);
-      }
+      await applySyncedHistory(overlay == 1, jsonBody);
 
       SmartDialog.showToast('已同步观看记录');
-      EventBus.instance.emit(Constant.kUpdateHistory, 0);
       return toJsonResponse({
         'status': true,
         'message': 'success',
@@ -270,12 +243,7 @@ class SyncService extends GetxService {
       var body = await request.readAsString();
       Log.d('_syncBlockedWordReuqest: $body');
       var jsonBody = json.decode(body);
-      if (overlay == 1) {
-        AppSettingsController.instance.clearShieldList();
-      }
-      for (var keyword in jsonBody) {
-        AppSettingsController.instance.addShieldList(keyword.trim());
-      }
+      await applySyncedShieldWords(overlay == 1, jsonBody);
       SmartDialog.showToast('已同步弹幕屏蔽词');
       return toJsonResponse({
         'status': true,
@@ -295,9 +263,7 @@ class SyncService extends GetxService {
       var body = await request.readAsString();
       Log.d('_syncBiliAccountReuqest: $body');
       var jsonBody = json.decode(body);
-      var cookie = jsonBody['cookie'];
-      BiliBiliAccountService.instance.setCookie(cookie);
-      BiliBiliAccountService.instance.loadUserInfo();
+      applySyncedBiliAccount(jsonBody);
       SmartDialog.showToast('已同步哔哩哔哩账号');
       return toJsonResponse({
         'status': true,

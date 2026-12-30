@@ -90,12 +90,6 @@ class SignalRService {
     });
   }
 
-  Future<void> disconnect() async {
-    await hubConnection?.stop();
-    state = SignalRConnectionState.disconnected;
-    _stateStreamController.add(state);
-  }
-
   Future<Resp<String>> createRoom() async {
     if (state != SignalRConnectionState.connected) {
       throw Exception("not connected");

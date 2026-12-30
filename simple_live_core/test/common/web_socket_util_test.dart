@@ -168,13 +168,11 @@ class _WebSocketServer {
     _server.listen((request) async {
       final socket = await WebSocketTransformer.upgrade(request);
       _clients.add(socket);
-      if (!connected.isCompleted) connected.complete();
     });
   }
 
   final HttpServer _server;
   final List<WebSocket> _clients = [];
-  final Completer<void> connected = Completer<void>();
 
   String get url => 'ws://${_server.address.host}:${_server.port}';
 

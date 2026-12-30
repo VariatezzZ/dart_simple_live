@@ -34,39 +34,15 @@ class AppSettingsController extends GetxController {
 
     hardwareDecode.value = LocalStorageService.instance
         .getValue(LocalStorageService.kHardwareDecode, true);
-    chatTextSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kChatTextSize, 14.0);
-
-    chatTextGap.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kChatTextGap, 4.0);
-
-    chatBubbleStyle.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kChatBubbleStyle,
-      false,
-    );
 
     qualityLevel.value = LocalStorageService.instance
         .getValue(LocalStorageService.kQualityLevel, 1);
-    qualityLevelCellular.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kQualityLevelCellular, 1);
-
-    autoExitEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoExitEnable, false);
-
-    autoExitDuration.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoExitDuration, 60);
-
-    roomAutoExitDuration.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kRoomAutoExitDuration, 60);
 
     playerCompatMode.value = LocalStorageService.instance
         .getValue(LocalStorageService.kPlayerCompatMode, true);
 
     playerAutoPause.value = LocalStorageService.instance
         .getValue(LocalStorageService.kPlayerAutoPause, false);
-
-    autoFullScreen.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoFullScreen, false);
 
     // ignore: invalid_use_of_protected_member
     shieldList.value = LocalStorageService.instance.shieldBox.values.toSet();
@@ -76,20 +52,8 @@ class AppSettingsController extends GetxController {
       0,
     );
 
-    pipHideDanmu.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPIPHideDanmu, true);
-
-    styleColor.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kStyleColor, 0xff3498db);
-
-    isDynamic.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kIsDynamic, false);
-
     bilibiliLoginTip.value = LocalStorageService.instance
         .getValue(LocalStorageService.kBilibiliLoginTip, true);
-
-    playerBufferSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerBufferSize, 32);
 
     autoUpdateFollowEnable.value = LocalStorageService.instance
         .getValue(LocalStorageService.kAutoUpdateFollowEnable, true);
@@ -112,25 +76,6 @@ class AppSettingsController extends GetxController {
     hardwareDecode.value = e;
     LocalStorageService.instance
         .setValue(LocalStorageService.kHardwareDecode, e);
-  }
-
-  var chatTextSize = 14.0.obs;
-  void setChatTextSize(double e) {
-    chatTextSize.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatTextSize, e);
-  }
-
-  var chatTextGap = 4.0.obs;
-  void setChatTextGap(double e) {
-    chatTextGap.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatTextGap, e);
-  }
-
-  var chatBubbleStyle = false.obs;
-  void setChatBubbleStyle(bool e) {
-    chatBubbleStyle.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kChatBubbleStyle, e);
   }
 
   var danmuSize = 40.0.obs;
@@ -177,34 +122,6 @@ class AppSettingsController extends GetxController {
         .setValue(LocalStorageService.kQualityLevel, level);
   }
 
-  var qualityLevelCellular = 1.obs;
-  void setQualityLevelCellular(int level) {
-    qualityLevelCellular.value = level;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kQualityLevelCellular, level);
-  }
-
-  var autoExitEnable = false.obs;
-  void setAutoExitEnable(bool e) {
-    autoExitEnable.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoExitEnable, e);
-  }
-
-  var autoExitDuration = 60.obs;
-  void setAutoExitDuration(int e) {
-    autoExitDuration.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoExitDuration, e);
-  }
-
-  var roomAutoExitDuration = 60.obs;
-  void setRoomAutoExitDuration(int e) {
-    roomAutoExitDuration.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kRoomAutoExitDuration, e);
-  }
-
   var playerCompatMode = false.obs;
   void setPlayerCompatMode(bool e) {
     playerCompatMode.value = e;
@@ -212,36 +129,12 @@ class AppSettingsController extends GetxController {
         .setValue(LocalStorageService.kPlayerCompatMode, e);
   }
 
-  var playerBufferSize = 32.obs;
-  void setPlayerBufferSize(int e) {
-    playerBufferSize.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerBufferSize, e);
-  }
-
   var playerAutoPause = false.obs;
-  void setPlayerAutoPause(bool e) {
-    playerAutoPause.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerAutoPause, e);
-  }
-
-  var autoFullScreen = false.obs;
-  void setAutoFullScreen(bool e) {
-    autoFullScreen.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoFullScreen, e);
-  }
 
   RxSet<String> shieldList = <String>{}.obs;
   void addShieldList(String e) {
     shieldList.add(e);
     LocalStorageService.instance.shieldBox.put(e, e);
-  }
-
-  void removeShieldList(String e) {
-    shieldList.remove(e);
-    LocalStorageService.instance.shieldBox.delete(e);
   }
 
   Future clearShieldList() async {
@@ -257,62 +150,11 @@ class AppSettingsController extends GetxController {
     );
   }
 
-  RxList<String> siteSort = RxList<String>();
-  void setSiteSort(List<String> e) {
-    siteSort.value = e;
-    LocalStorageService.instance.setValue(
-      LocalStorageService.kSiteSort,
-      siteSort.join(","),
-    );
-  }
-
-  RxList<String> homeSort = RxList<String>();
-  void setHomeSort(List<String> e) {
-    homeSort.value = e;
-    LocalStorageService.instance.setValue(
-      LocalStorageService.kHomeSort,
-      homeSort.join(","),
-    );
-  }
-
-  var pipHideDanmu = true.obs;
-  void setPIPHideDanmu(bool e) {
-    pipHideDanmu.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kPIPHideDanmu, e);
-  }
-
-  var styleColor = 0xff3498db.obs;
-  void setStyleColor(int e) {
-    styleColor.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kStyleColor, e);
-  }
-
-  var isDynamic = false.obs;
-  void setIsDynamic(bool e) {
-    isDynamic.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kIsDynamic, e);
-  }
-
   var danmuTopMargin = 0.0.obs;
-  void setDanmuTopMargin(double e) {
-    danmuTopMargin.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuTopMargin, e);
-  }
 
   var danmuBottomMargin = 0.0.obs;
-  void setDanmuBottomMargin(double e) {
-    danmuBottomMargin.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuBottomMargin, e);
-  }
 
   var bilibiliLoginTip = true.obs;
-  void setBiliBiliLoginTip(bool e) {
-    bilibiliLoginTip.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kBilibiliLoginTip, e);
-  }
 
   var autoUpdateFollowEnable = false.obs;
   void setAutoUpdateFollowEnable(bool e) {

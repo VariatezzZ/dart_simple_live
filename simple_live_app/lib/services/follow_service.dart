@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -17,8 +18,9 @@ import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/services/db_service.dart';
+import 'package:simple_live_core/simple_live_core.dart';
 
-class FollowService extends GetxService {
+class FollowService extends GetxService with WidgetsBindingObserver {
   StreamSubscription<dynamic>? subscription;
   static FollowService get instance => Get.find<FollowService>();
 
@@ -40,21 +42,38 @@ class FollowService extends GetxService {
   /// 当前tag的用户列表
   RxList<FollowUser> curTagFollowList = RxList<FollowUser>();
 
-  /// 已经更新状态的数量
-  var updatedCount = 0;
-
   /// 是否正在更新
   var updating = false.obs;
 
   Timer? updateTimer;
 
+  /// 列表重排的防抖计时器
+  Timer? filterTimer;
+
+  /// 每个房间正在进行的请求, 避免重复发起
+  final Map<String, Future<void>> _inflight = {};
+
+  /// 每个站点连续失败次数
+  final Map<String, int> _siteFailures = {};
+
+  /// 站点熔断截止时间
+  final Map<String, DateTime> _siteBlockedUntil = {};
+
   @override
   void onInit() {
+    WidgetsBinding.instance.addObserver(this);
     subscription = EventBus.instance.listen(Constant.kUpdateFollow, (p0) {
       loadData(updateStatus: false);
     });
     initTimer();
     super.onInit();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      loadData();
+    }
   }
 
   // 添加标签
@@ -121,135 +140,349 @@ class FollowService extends GetxService {
   }
 
   void initTimer() {
-    if (AppSettingsController.instance.autoUpdateFollowEnable.value) {
-      updateTimer?.cancel();
-      updateTimer = Timer.periodic(
-        Duration(
-            minutes:
-                AppSettingsController.instance.autoUpdateFollowDuration.value),
-        (timer) {
-          Log.logPrint("Update Follow Timer");
-          loadData();
-        },
-      );
-    } else {
-      updateTimer?.cancel();
+    updateTimer?.cancel();
+    if (!AppSettingsController.instance.autoUpdateFollowEnable.value) {
+      return;
     }
+    // 定时器只负责驱动, 真正需要请求哪些主播由本地缓存的过期时间决定.
+    updateTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      loadData();
+    });
   }
 
-  Future<void> loadData({bool updateStatus = true}) async {
+  Future<void> loadData({bool updateStatus = true, bool force = false}) async {
     var list = DBService.instance.getFollowList();
     getAllTagList();
     if (list.isEmpty) {
-      updating.value = false;
       followList.assignAll(list);
+      liveList.clear();
+      notLiveList.clear();
+      curTagFollowList.clear();
+      _updatedListController.add(0);
       return;
     }
     followList.assignAll(list);
+    _hydrateStatusCache();
+    filterData();
     if (updateStatus) {
-      startUpdateStatus();
+      unawaited(startUpdateStatus(force: force));
     }
   }
 
-  /// 获取最优并发数
-  /// 根据 CPU 核心数和用户设置自动计算
-  int getOptimalConcurrency() {
-    var userSetting = AppSettingsController.instance.updateFollowThreadCount.value;
-
-    // 如果用户设置为 0，则自动根据 CPU 核心数计算
-    if (userSetting == 0) {
-      var cpuCount = Platform.numberOfProcessors;
-      // 网络 I/O 密集型任务，并发数可以是 CPU 核心数的 2-3 倍
-      var optimal = (cpuCount * 2.5).round();
-      // 限制在合理范围内（最少 4，最多 20）
-      return optimal.clamp(4, 20);
+  /// 每个站点的默认并发数, 避免单站点突发流量触发风控.
+  int _siteConcurrency(String siteId) {
+    const siteLimits = <String, int>{
+      Constant.kBiliBili: 4,
+      Constant.kDouyu: 4,
+      Constant.kHuya: 3,
+      Constant.kDouyin: 2,
+    };
+    var limit = siteLimits[siteId] ?? 3;
+    var userLimit =
+        AppSettingsController.instance.updateFollowThreadCount.value;
+    if (userLimit > 0 && userLimit < limit) {
+      return userLimit;
     }
-
-    return userSetting;
+    return limit;
   }
 
-  /// 按平台交错排列，避免单一平台阻塞
-  List<FollowUser> interleaveByPlatform(List<FollowUser> list) {
-    // 按平台分组
-    var grouped = <String, Queue<FollowUser>>{};
-    for (var item in list) {
-      grouped.putIfAbsent(item.siteId, () => Queue<FollowUser>()).add(item);
+  /// 读取上次缓存的直播状态, 先展示再后台校验.
+  void _hydrateStatusCache() {
+    for (var item in followList) {
+      if (item.liveStatus.value != 0) {
+        continue;
+      }
+      if (item.lastLiveStatus == null) {
+        continue;
+      }
+      item.liveStatus.value = item.lastLiveStatus!;
+      item.liveStartTime = item.lastLiveStartTime;
+    }
+  }
+
+  int _statusTtlSeconds(int status) {
+    if (status == 2) {
+      return 60;
+    }
+    if (status == 1) {
+      var configured =
+          AppSettingsController.instance.autoUpdateFollowDuration.value * 60;
+      return configured < 180 ? 180 : configured;
+    }
+    return 30;
+  }
+
+  bool _isStatusStale(FollowUser item) {
+    var checkedAt = item.lastCheckedAt;
+    if (checkedAt == null) {
+      return true;
+    }
+    var elapsed = DateTime.now().millisecondsSinceEpoch - checkedAt;
+    return elapsed >= _statusTtlSeconds(item.liveStatus.value) * 1000;
+  }
+
+  Future<void> startUpdateStatus({bool force = false}) async {
+    if (updating.value) {
+      Log.logPrint("关注状态正在更新, 跳过本次刷新");
+      return;
+    }
+    var targets =
+        followList.where((item) => force || _isStatusStale(item)).toList();
+    if (targets.isEmpty) {
+      updating.value = false;
+      filterData();
+      return;
+    }
+    updating.value = true;
+    Log.logPrint(
+        "开始更新关注状态, 总数: ${followList.length}, 待更新: ${targets.length}");
+
+    var grouped = <String, List<FollowUser>>{};
+    for (var item in targets) {
+      grouped.putIfAbsent(item.siteId, () => <FollowUser>[]).add(item);
     }
 
-    // 交错处理
-    var result = <FollowUser>[];
-    while (grouped.values.any((queue) => queue.isNotEmpty)) {
-      for (var queue in grouped.values) {
-        if (queue.isNotEmpty) {
-          result.add(queue.removeFirst());
+    try {
+      await Future.wait(grouped.entries.map((entry) async {
+        var site = Sites.allSites[entry.key];
+        if (site == null) {
+          return;
+        }
+        if (_isSiteBlocked(entry.key)) {
+          return;
+        }
+        if (entry.key == Constant.kBiliBili) {
+          await _updateBiliBiliGroup(site, entry.value);
+          return;
+        }
+        await _runWithLimit(
+          entry.value,
+          _siteConcurrency(entry.key),
+          (item) => _refreshStatus(site, item),
+        );
+      }));
+    } catch (e) {
+      Log.logPrint("更新关注状态异常: $e");
+    } finally {
+      updating.value = false;
+      filterData();
+      Log.logPrint("关注状态更新完成");
+    }
+  }
+
+  Future<void> _runWithLimit<T>(
+    List<T> items,
+    int limit,
+    Future<void> Function(T item) task,
+  ) async {
+    if (items.isEmpty) {
+      return;
+    }
+    var queue = Queue<T>.from(items);
+    Future<void> worker() async {
+      while (queue.isNotEmpty) {
+        var item = queue.removeFirst();
+        await task(item);
+      }
+    }
+
+    var workers = <Future<void>>[];
+    var count = min(limit, items.length);
+    for (var i = 0; i < count; i++) {
+      workers.add(worker());
+    }
+    await Future.wait(workers);
+  }
+
+  Future<void> _updateBiliBiliGroup(
+    Site site,
+    List<FollowUser> items,
+  ) async {
+    var liveSite = site.liveSite;
+    if (liveSite is! BiliBiliSite) {
+      await _runWithLimit(
+        items,
+        _siteConcurrency(site.id),
+        (item) => _refreshStatus(site, item),
+      );
+      return;
+    }
+
+    var batchable = items
+        .where((item) => (item.anchorUid ?? "").isNotEmpty)
+        .toList();
+    var singles = items
+        .where((item) => (item.anchorUid ?? "").isEmpty)
+        .toList();
+
+    if (batchable.length >= 2) {
+      try {
+        var uids = batchable.map((item) => item.anchorUid!).toSet().toList();
+        var result = await _withRetry(
+          site.id,
+          () => liveSite.getLiveStatusInfoByUids(uids),
+        );
+        for (var item in batchable) {
+          var info = result[item.anchorUid];
+          if (info == null) {
+            singles.add(item);
+          } else {
+            _applyStatus(item, info);
+          }
+        }
+      } catch (e) {
+        Log.logPrint("B站批量状态查询失败, 回退单房间查询: $e");
+        singles.addAll(batchable);
+      }
+    } else {
+      singles.addAll(batchable);
+    }
+
+    if (singles.isNotEmpty) {
+      await _runWithLimit(
+        singles,
+        _siteConcurrency(site.id),
+        (item) => _refreshStatus(site, item),
+      );
+    }
+  }
+
+  Future<void> _refreshStatus(Site site, FollowUser item) async {
+    var pending = _inflight[item.id];
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    var future = _queryStatus(site, item);
+    _inflight[item.id] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inflight[item.id], future)) {
+        _inflight.remove(item.id);
+      }
+    }
+  }
+
+  Future<void> _queryStatus(Site site, FollowUser item) async {
+    try {
+      var info = await _withRetry(
+        site.id,
+        () => site.liveSite.getLiveStatusInfo(roomId: item.roomId),
+      );
+      _applyStatus(item, info);
+    } catch (e) {
+      Log.logPrint("更新关注状态失败: ${item.siteId}/${item.roomId} $e");
+      _restoreCachedStatus(item);
+    }
+  }
+
+  Future<T> _withRetry<T>(String siteId, Future<T> Function() task) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var startedAt = DateTime.now();
+      try {
+        var result = await task().timeout(const Duration(seconds: 8));
+        _siteFailures.remove(siteId);
+        return result;
+      } catch (e) {
+        lastError = e;
+        var elapsed = DateTime.now().difference(startedAt);
+        // 耗时已经接近超时上限时不再重试, 避免把尾延迟翻倍.
+        if (elapsed.inSeconds >= 5) {
+          break;
+        }
+        if (attempt == 0) {
+          await Future.delayed(const Duration(milliseconds: 300));
         }
       }
     }
 
-    return result;
+    var failures = (_siteFailures[siteId] ?? 0) + 1;
+    _siteFailures[siteId] = failures;
+    if (failures >= 3) {
+      _siteBlockedUntil[siteId] =
+          DateTime.now().add(const Duration(seconds: 60));
+      _siteFailures.remove(siteId);
+      Log.logPrint("站点 $siteId 连续失败, 暂停 60 秒");
+    }
+    throw lastError ?? Exception("请求失败");
   }
 
-  void startUpdateStatus() async {
-    updatedCount = 0;
-    updating.value = true;
-
-    var concurrency = getOptimalConcurrency();
-
-    Log.logPrint("开始更新关注状态，并发数: $concurrency，总数: ${followList.length}");
-
-    // 按平台交错排列，避免单一平台阻塞
-    var interleavedList = interleaveByPlatform(followList);
-
-    // 创建任务队列
-    var taskQueue = Queue<FollowUser>.from(interleavedList);
-
-    // 工作函数 - 持续从队列中取任务执行
-    Future<void> worker(int workerId) async {
-      while (taskQueue.isNotEmpty) {
-        var item = taskQueue.removeFirst();
-        await updateLiveStatus(item);
-      }
+  bool _isSiteBlocked(String siteId) {
+    var until = _siteBlockedUntil[siteId];
+    if (until == null) {
+      return false;
     }
-
-    // 启动固定数量的并发 worker
-    var workers = <Future>[];
-    for (var i = 0; i < concurrency; i++) {
-      workers.add(worker(i));
+    if (DateTime.now().isBefore(until)) {
+      return true;
     }
-
-    await Future.wait(workers);
-
-    Log.logPrint("关注状态更新完成");
+    _siteBlockedUntil.remove(siteId);
+    return false;
   }
 
-  Future updateLiveStatus(FollowUser item) async {
-    try {
-      var site = Sites.allSites[item.siteId]!;
-      // 先只查状态
-      var isLiving = await site.liveSite.getLiveStatus(roomId: item.roomId);
-      item.liveStatus.value = isLiving ? 2 : 1;
-      if (item.liveStatus.value == 2) {
-        // 只有正在直播时才查详细信息
-        var detail = await site.liveSite.getRoomDetail(roomId: item.roomId);
-        item.liveStartTime = detail.showTime;
-      } else {
-        item.liveStartTime = null;
-      }
-    } catch (e) {
-      Log.logPrint(e);
+  void _applyStatus(FollowUser item, LiveStatusInfo info) {
+    var newStatus = info.isLive ? 2 : 1;
+    var newStartTime = info.isLive ? _validStartTime(info.startTime) : null;
+    var newAnchorUid = (info.anchorUid ?? "").isEmpty ? null : info.anchorUid;
+    var changed = item.lastLiveStatus != newStatus ||
+        item.lastLiveStartTime != newStartTime ||
+        (newAnchorUid != null && item.anchorUid != newAnchorUid);
+
+    item.liveStatus.value = newStatus;
+    item.liveStartTime = newStartTime;
+    item.lastLiveStatus = newStatus;
+    item.lastCheckedAt = DateTime.now().millisecondsSinceEpoch;
+    item.lastLiveStartTime = newStartTime;
+    if (newAnchorUid != null) {
+      item.anchorUid = newAnchorUid;
+    }
+    // 状态没有变化时不写数据库, 减少频繁轮询带来的写入压力.
+    if (changed) {
+      unawaited(DBService.instance.addFollow(item));
+    }
+    _scheduleFilter();
+  }
+
+  String? _validStartTime(String? value) {
+    if (value == null || value.isEmpty) {
+      return null;
+    }
+    var timestamp = int.tryParse(value);
+    if (timestamp == null || timestamp <= 0) {
+      return null;
+    }
+    var now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (timestamp > now + 60) {
+      return null;
+    }
+    return value;
+  }
+
+  void _restoreCachedStatus(FollowUser item) {
+    if (item.lastLiveStatus != null) {
+      item.liveStatus.value = item.lastLiveStatus!;
+      item.liveStartTime = item.lastLiveStartTime;
+    } else {
       item.liveStatus.value = 0;
       item.liveStartTime = null;
-    } finally {
-      updatedCount++;
-      if (updatedCount >= followList.length) {
-        filterData();
-        updating.value = false;
-      }
     }
+    _scheduleFilter();
+  }
+
+  void _scheduleFilter() {
+    filterTimer?.cancel();
+    filterTimer = Timer(const Duration(milliseconds: 250), filterData);
   }
 
   void filterData() {
-    followList.sort((a, b) => b.liveStatus.value.compareTo(a.liveStatus.value));
+    followList.sort((a, b) {
+      var byStatus = b.liveStatus.value.compareTo(a.liveStatus.value);
+      if (byStatus != 0) {
+        return byStatus;
+      }
+      return a.addTime.compareTo(b.addTime);
+    });
     liveList.assignAll(followList.where((x) => x.liveStatus.value == 2));
     notLiveList.assignAll(followList.where((x) => x.liveStatus.value == 1));
     _updatedListController.add(0);
@@ -403,20 +636,7 @@ class FollowService extends GetxService {
   }
 
   String generateJson() {
-    var data = followList
-        .map(
-          (item) => {
-            "siteId": item.siteId,
-            "id": item.id,
-            "roomId": item.roomId,
-            "userName": item.userName,
-            "face": item.face,
-            "addTime": item.addTime.toString(),
-            "tag": item.tag
-          },
-        )
-        .toList();
-    return jsonEncode(data);
+    return jsonEncode(followList.map((item) => item.toJson()).toList());
   }
 
   Future inputJson(String content) async {
@@ -438,7 +658,9 @@ class FollowService extends GetxService {
 
   @override
   void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
     updateTimer?.cancel();
+    filterTimer?.cancel();
     subscription?.cancel();
     super.onClose();
   }

@@ -8,9 +8,6 @@ enum RequestLogType {
   /// 简洁的输出
   /// 仅输出请求的URL和响应的状态码
   short,
-
-  /// 不输出请求信息
-  none,
 }
 
 class CoreLog {
@@ -30,16 +27,6 @@ class CoreLog {
       printEmojis: true,
     ),
   );
-
-  static void d(String message) {
-    if (!enableLog) {
-      return;
-    }
-    onPrintLog?.call(Level.debug, message);
-    if (onPrintLog == null) {
-      logger.d("${DateTime.now().toString()}\n$message");
-    }
-  }
 
   static void i(String message) {
     if (!enableLog) {
@@ -73,16 +60,6 @@ class CoreLog {
         error: e,
         stackTrace: (e is Error) ? e.stackTrace : StackTrace.current,
       );
-    }
-  }
-
-  static void w(String message) {
-    if (!enableLog) {
-      return;
-    }
-    onPrintLog?.call(Level.warning, message);
-    if (onPrintLog == null) {
-      logger.w("${DateTime.now().toString()}\n$message");
     }
   }
 }

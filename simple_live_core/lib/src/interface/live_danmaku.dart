@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:simple_live_core/src/model/live_message.dart';
 
 class LiveDanmaku {

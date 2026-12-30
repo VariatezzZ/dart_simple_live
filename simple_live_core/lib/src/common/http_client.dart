@@ -1,5 +1,7 @@
-import 'package:simple_live_core/src/common/core_error.dart';
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:simple_live_core/src/common/core_error.dart';
 
 import 'custom_interceptor.dart';
 
@@ -27,16 +29,18 @@ class HttpClient {
   /// * [url] 请求链接
   /// * [queryParameters] 请求参数
   /// * [cancel] 任务取消Token
+  /// * [timeout] 覆盖默认超时时间
   Future<String> getText(
     String url, {
     Map<String, dynamic>? queryParameters,
     Map<String, dynamic>? header,
     CancelToken? cancel,
+    Duration? timeout,
   }) async {
     try {
       queryParameters ??= {};
       header ??= {};
-      var result = await dio.get(
+      var request = dio.get(
         url,
         queryParameters: queryParameters,
         options: Options(
@@ -45,7 +49,11 @@ class HttpClient {
         ),
         cancelToken: cancel,
       );
+      var result =
+          timeout == null ? await request : await request.timeout(timeout);
       return result.data;
+    } on TimeoutException {
+      throw CoreError("请求超时");
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.badResponse) {
         throw CoreError(e.message ?? "",
@@ -60,16 +68,18 @@ class HttpClient {
   /// * [url] 请求链接
   /// * [queryParameters] 请求参数
   /// * [cancel] 任务取消Token
+  /// * [timeout] 覆盖默认超时时间
   Future<dynamic> getJson(
     String url, {
     Map<String, dynamic>? queryParameters,
     Map<String, dynamic>? header,
     CancelToken? cancel,
+    Duration? timeout,
   }) async {
     try {
       queryParameters ??= {};
       header ??= {};
-      var result = await dio.get(
+      var request = dio.get(
         url,
         queryParameters: queryParameters,
         options: Options(
@@ -78,53 +88,17 @@ class HttpClient {
         ),
         cancelToken: cancel,
       );
+      var result =
+          timeout == null ? await request : await request.timeout(timeout);
       return result.data;
+    } on TimeoutException {
+      throw CoreError("请求超时");
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.badResponse) {
         throw CoreError(e.message ?? "",
             statusCode: e.response?.statusCode ?? 0);
       } else {
         throw CoreError("发送GET请求失败");
-      }
-    }
-  }
-
-  /// Post请求，返回Map
-  /// * [url] 请求链接
-  /// * [queryParameters] 请求参数
-  /// * [data] 内容
-  /// * [cancel] 任务取消Token
-  Future<dynamic> postJson(
-    String url, {
-    Map<String, dynamic>? queryParameters,
-    dynamic data,
-    Map<String, dynamic>? header,
-    bool formUrlEncoded = false,
-    CancelToken? cancel,
-  }) async {
-    try {
-      queryParameters ??= {};
-      header ??= {};
-      data ??= {};
-      var result = await dio.post(
-        url,
-        queryParameters: queryParameters,
-        data: data,
-        options: Options(
-          responseType: ResponseType.json,
-          headers: header,
-          contentType:
-              formUrlEncoded ? Headers.formUrlEncodedContentType : null,
-        ),
-        cancelToken: cancel,
-      );
-      return result.data;
-    } catch (e) {
-      if (e is DioException && e.type == DioExceptionType.badResponse) {
-        throw CoreError(e.message ?? "",
-            statusCode: e.response?.statusCode ?? 0);
-      } else {
-        throw CoreError("发送POST请求失败");
       }
     }
   }
