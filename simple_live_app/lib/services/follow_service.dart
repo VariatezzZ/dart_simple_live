@@ -505,7 +505,7 @@ class FollowService extends GetxService with WidgetsBindingObserver {
       if (Platform.isIOS) {
         dir = (await getApplicationDocumentsDirectory()).path;
       } else {
-        dir = await FilePicker.platform.getDirectoryPath() ?? "";
+        dir = await FilePicker.getDirectoryPath() ?? "";
       }
 
       if (dir.isEmpty) {
@@ -529,14 +529,14 @@ class FollowService extends GetxService with WidgetsBindingObserver {
         SmartDialog.showToast("无权限");
         return;
       }
-      var file = await FilePicker.platform.pickFiles(
+      var files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (file == null) {
+      if (files.isEmpty) {
         return;
       }
-      var jsonFile = File(file.files.single.path!);
+      var jsonFile = File(files.single.path!);
       await inputJson(await jsonFile.readAsString());
       SmartDialog.showToast("导入成功");
     } catch (e) {

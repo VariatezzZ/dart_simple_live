@@ -41,7 +41,9 @@
 
 ## 环境
 
-Flutter（FVM）: `3.47.1`
+Flutter（FVM）: `3.50.4` (Dart 3.14.4)
+
+Android: AGP `9.3.1`, Gradle `9.5.0`, Kotlin `2.4.20`, JDK `17`
 
 ## 参考及引用
 

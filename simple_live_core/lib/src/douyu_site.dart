@@ -687,7 +687,6 @@ class DouyuSite implements LiveSite {
     Duration? timeout,
   }) async {
     checkPlaybackCancel(cancel);
-    final referer = "https://www.douyu.com/$roomId";
     final headers = _douyuHeaders(roomId);
     final requestTimeout = timeout ?? const Duration(seconds: 8);
     try {

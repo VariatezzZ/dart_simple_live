@@ -179,7 +179,7 @@ class DouyinDanmaku implements LiveDanmaku {
     );
   }
 
-  void sendAck(var logId, String internalExt) {
+  void sendAck(dynamic logId, String internalExt) {
     var obj = PushFrame();
     obj.payloadType = 'ack';
     obj.logId = logId;

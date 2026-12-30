@@ -1,15 +1,23 @@
 name: simple-live-build
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and publish"
+        required: true
+        type: string
+
+permissions:
+  contents: write
 
 env:
   JAVA_VERSION: "17"
   ANDROID_API_LEVEL: "36"
-  ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
+  ANDROID_BUILD_TOOLS_VERSION: "36.0.0"
   ANDROID_NDK_VERSION: "28.2.13676358"
 
 jobs:
@@ -18,6 +26,8 @@ jobs:
     steps:
       - name: Checkout source repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       # Android signing setup
       - name: Download Android keystore
@@ -53,7 +63,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.9
+          flutter-version-file: simple_live_app/.fvmrc
           cache: true
 
       - name: Configure Android JDK
@@ -67,7 +77,7 @@ jobs:
       - name: Validate Android toolchain
         run: |
           cd simple_live_app
-          flutter analyze --suggestions
+          flutter analyze --no-fatal-infos
 
       - name: Build APK
         run: |
@@ -86,12 +96,14 @@ jobs:
     steps:
       - name: Checkout source repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Flutter action
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.9
+          flutter-version-file: simple_live_app/.fvmrc
           cache: true
           pub-cache: false
 
@@ -117,3 +129,26 @@ jobs:
           name: windows
           path: |
             simple_live_app/build/dist/*/*.zip
+
+  publish-release:
+    needs:
+      - build-android
+      - build-windows
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes
+          fi
+          mapfile -d '' files < <(find artifacts -type f -print0)
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
