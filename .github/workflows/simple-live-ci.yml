@@ -56,9 +56,9 @@ jobs:
           fi
           if ! dart analyze > /tmp/analyze.log 2>&1; then
             cat /tmp/analyze.log
-            while IFS= read -r line; do
+            grep -E "error - |warning - " /tmp/analyze.log | head -n 20 | while IFS= read -r line; do
               echo "::error title=analyze failed::$line"
-            done < <(tail -n 40 /tmp/analyze.log)
+            done
             exit 1
           fi
 
@@ -104,16 +104,16 @@ jobs:
           fi
           if ! flutter analyze --no-fatal-infos > /tmp/analyze.log 2>&1; then
             cat /tmp/analyze.log
-            while IFS= read -r line; do
+            grep -E "error •|warning •" /tmp/analyze.log | head -n 20 | while IFS= read -r line; do
               echo "::error title=analyze failed::$line"
-            done < <(tail -n 40 /tmp/analyze.log)
+            done
             exit 1
           fi
           if ! flutter test > /tmp/test.log 2>&1; then
             cat /tmp/test.log
-            while IFS= read -r line; do
+            tail -n 20 /tmp/test.log | while IFS= read -r line; do
               echo "::error title=test failed::$line"
-            done < <(tail -n 40 /tmp/test.log)
+            done
             exit 1
           fi
 
