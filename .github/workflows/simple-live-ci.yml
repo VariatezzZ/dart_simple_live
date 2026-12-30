@@ -38,29 +38,11 @@ jobs:
           flutter-version-file: simple_live_app/.fvmrc
           cache: true
 
-      - name: Report Dart version
-        working-directory: ${{ matrix.project }}
-        shell: bash
-        run: echo "::notice title=Dart version::$(dart --version 2>&1)"
-
       - name: Pub get and analyze
         working-directory: ${{ matrix.project }}
-        shell: bash
         run: |
-          if ! dart pub get > /tmp/pub-get.log 2>&1; then
-            cat /tmp/pub-get.log
-            while IFS= read -r line; do
-              echo "::error title=pub get failed::$line"
-            done < <(tail -n 40 /tmp/pub-get.log)
-            exit 1
-          fi
-          if ! dart analyze > /tmp/analyze.log 2>&1; then
-            cat /tmp/analyze.log
-            grep -E "error - |warning - " /tmp/analyze.log | head -n 20 | while IFS= read -r line; do
-              echo "::error title=analyze failed::$line"
-            done
-            exit 1
-          fi
+          dart pub get
+          dart analyze
 
       - name: Core unit tests
         if: matrix.project == 'simple_live_core'
@@ -86,36 +68,12 @@ jobs:
           flutter-version-file: simple_live_app/.fvmrc
           cache: true
 
-      - name: Report Flutter version
-        working-directory: ${{ matrix.project }}
-        shell: bash
-        run: echo "::notice title=Flutter version::$(flutter --version 2>&1 | tr '\n' ' ')"
-
       - name: Pub get, analyze and test
         working-directory: ${{ matrix.project }}
-        shell: bash
         run: |
-          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
-            cat /tmp/pub-get.log
-            while IFS= read -r line; do
-              echo "::error title=pub get failed::$line"
-            done < <(tail -n 40 /tmp/pub-get.log)
-            exit 1
-          fi
-          if ! flutter analyze --no-fatal-infos > /tmp/analyze.log 2>&1; then
-            cat /tmp/analyze.log
-            grep -E "error •|warning •" /tmp/analyze.log | head -n 20 | while IFS= read -r line; do
-              echo "::error title=analyze failed::$line"
-            done
-            exit 1
-          fi
-          if ! flutter test > /tmp/test.log 2>&1; then
-            cat /tmp/test.log
-            tail -n 20 /tmp/test.log | while IFS= read -r line; do
-              echo "::error title=test failed::$line"
-            done
-            exit 1
-          fi
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
 
   build-android:
     runs-on: ubuntu-24.04
@@ -156,22 +114,9 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ matrix.project }}
-        shell: bash
         run: |
-          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
-            cat /tmp/pub-get.log
-            while IFS= read -r line; do
-              echo "::error title=pub get failed::$line"
-            done < <(tail -n 40 /tmp/pub-get.log)
-            exit 1
-          fi
-          if ! flutter build apk --debug > /tmp/build.log 2>&1; then
-            cat /tmp/build.log
-            while IFS= read -r line; do
-              echo "::error title=build failed::$line"
-            done < <(tail -n 40 /tmp/build.log)
-            exit 1
-          fi
+          flutter pub get
+          flutter build apk --debug
 
   build-windows:
     runs-on: windows-2022
@@ -192,19 +137,6 @@ jobs:
 
       - name: Build Windows debug
         working-directory: simple_live_app
-        shell: bash
         run: |
-          if ! flutter pub get > /tmp/pub-get.log 2>&1; then
-            cat /tmp/pub-get.log
-            while IFS= read -r line; do
-              echo "::error title=pub get failed::$line"
-            done < <(tail -n 40 /tmp/pub-get.log)
-            exit 1
-          fi
-          if ! flutter build windows --debug > /tmp/build.log 2>&1; then
-            cat /tmp/build.log
-            while IFS= read -r line; do
-              echo "::error title=build failed::$line"
-            done < <(tail -n 40 /tmp/build.log)
-            exit 1
-          fi
+          flutter pub get
+          flutter build windows --debug

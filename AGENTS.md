@@ -13,7 +13,8 @@ The two clients and the console use `simple_live_core` through a relative path d
 
 ## Toolchain
 
-- Flutter is pinned to `3.47.1` with FVM in both Flutter projects.
+- Flutter is pinned to `3.50.4` with FVM in both Flutter projects.
+- Android builds use AGP `9.3.1`, Gradle `9.5.0`, Kotlin Gradle Plugin `2.4.20` and JDK `17`.
 - Run Flutter commands from the relevant app directory with `fvm flutter ...`; use `fvm dart ...` when a Flutter project's Dart SDK is required.
 - Run `fvm install` in each Flutter project if the pinned SDK is not available locally.
 - Run Dart commands for `simple_live_core` and `simple_live_console` from their own directories.
