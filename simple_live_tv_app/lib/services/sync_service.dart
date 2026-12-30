@@ -144,21 +144,22 @@ class SyncService extends GetxService {
       serverRouter.post('/sync/blocked_word', _syncBlockedWordReuqest);
       serverRouter.post('/sync/account/bilibili', _syncBiliAccountReuqest);
 
-      server = await shelf_io.serve(
+      final httpServer = await shelf_io.serve(
         serverRouter,
         InternetAddress.anyIPv4,
         httpPort,
       );
+      server = httpServer;
 
       // Enable content compression
-      server.autoCompress = true;
+      httpServer.autoCompress = true;
 
       httpRunning.value = true;
 
       var ip = await getLocalIP();
       ipAddress.value = ip;
 
-      Log.d('Serving at http://$ip:${server.port}');
+      Log.d('Serving at http://$ip:${httpServer.port}');
     } catch (e) {
       httpErrorMsg.value = e.toString();
       Log.logPrint(e);
